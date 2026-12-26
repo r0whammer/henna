@@ -1,6 +1,6 @@
-# Vein architecture
+# Henna architecture
 
-Vein is one Blood package in the vein namespace. The only runtime dependency is Blood's native UI package. The window host runs in main.blood. No background service, network access or persistent store is required.
+Henna is one Blood package in the henna namespace. The only runtime dependency is Blood's native UI package. The window host runs in main.blood. No background service, network access or persistent store is required.
 
 ## Investigation state
 

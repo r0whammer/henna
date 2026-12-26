@@ -1,4 +1,4 @@
-namespace vein
+namespace henna
 
 test "changing device resets layer but returning to the same profile preserves it" {
     let s = State { page: .Capture, selected: 2, offset: 54 }

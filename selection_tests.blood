@@ -1,4 +1,4 @@
-namespace vein
+namespace henna
 
 // Check relational obligations on every edge, including arrivals at visited states.
 fn respects_selection(before: State, msg: Msg, after: State) -> bool {

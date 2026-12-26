@@ -1,4 +1,4 @@
-namespace vein
+namespace henna
 
 fn heading(page: Page) -> str {
     match page {
@@ -35,7 +35,7 @@ fn draw(s: State, mut v: ui.View<Msg>) {
     v.row("root", ui.Box { style: root, h: .Fill }) { mut v =>
         if wide {
             v.col("nav", ui.Box { style: rail, w: .Fixed(184.0), h: .Fill, gap: 8.0 }) { mut v =>
-                label(mut v, "logo", "vein", crimson(), 32.0)
+                label(mut v, "logo", "henna", crimson(), 32.0)
                 v.col("links", ui.Box { gap: 5.0, pad: ui.Insets.xy(0.0, 28.0) }) { mut v =>
                     tabs(mut v, s.page)
                 }

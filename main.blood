@@ -1,4 +1,4 @@
-namespace vein
+namespace henna
 
 @derive(Copy, Eq, Hash) enum Page { Overview, Devices, Traffic, Capture }
 @derive(Copy, Eq) enum Msg { Go(Page), Pick(u64), Profile(u64), App(u64), Connect(u64), Offset(u64), Range }
@@ -49,5 +49,5 @@ fn on(mut s: State, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> {
 }
 
 pub fn main() -> u8 {
-    provide { ui.WindowHost } { ui.run("Vein", 1120.0, 760.0, State {}, draw, on) }
+    provide { ui.WindowHost } { ui.run("Henna", 1120.0, 760.0, State {}, draw, on) }
 }

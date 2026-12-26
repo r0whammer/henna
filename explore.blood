@@ -1,4 +1,4 @@
-namespace vein
+namespace henna
 
 fn device_row(mut v: ui.View<Msg>, i: u64, active: bool, msg: Msg) {
     let d = device(i)

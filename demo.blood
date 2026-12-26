@@ -1,4 +1,4 @@
-namespace vein
+namespace henna
 
 // Device totals. Rates are tenths of a megabit per second.
 struct Device {

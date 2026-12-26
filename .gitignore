@@ -6,7 +6,7 @@
 *.exp
 *.o
 *.obj
-/vein
+/henna
 /.tools/
 
 # Local packet captures

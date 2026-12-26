@@ -1,8 +1,8 @@
-# Vein device workspace
+# Henna device workspace
 
-This is the design reference for the [Vein roadmap](../../ROADMAP.md). The screenshots show simulated data and describe planned behavior. The native Blood demo still uses its existing navigation.
+This is the design reference for the [Henna roadmap](../../ROADMAP.md). The screenshots show simulated data and describe planned behavior. The native Blood demo still uses its existing navigation.
 
-Follow the [device tabs](https://github.com/r0whammer/vein/issues/28) and [pane layout](https://github.com/r0whammer/vein/issues/29) work in Phase 1. Phase 2 covers the [picker](https://github.com/r0whammer/vein/issues/30), [Ports](https://github.com/r0whammer/vein/issues/31), [Services & Logs](https://github.com/r0whammer/vein/issues/32) and [linked time](https://github.com/r0whammer/vein/issues/33).
+Follow the [device tabs](https://github.com/r0whammer/henna/issues/28) and [pane layout](https://github.com/r0whammer/henna/issues/29) work in Phase 1. Phase 2 covers the [picker](https://github.com/r0whammer/henna/issues/30), [Ports](https://github.com/r0whammer/henna/issues/31), [Services & Logs](https://github.com/r0whammer/henna/issues/32) and [linked time](https://github.com/r0whammer/henna/issues/33).
 
 ![Ports with a project sidebar, device tabs and docked service messages](ports.png)
 
@@ -32,4 +32,4 @@ The Harbor camera last reported at 14:31. Open **Services & Logs → Changes →
 
 Keep the working set small across inventories from five to 5,000+ devices. The atlas is the preferred starting point for exploring the fleet. The map design, flow and timeline options, gestures, shortcuts, colors, links across devices, layout persistence and action controls remain open. Starting review panes unlinked is a convention of this example.
 
-For the native implementation, follow [Vein's verification guidance](../../VERIFICATION.md). Exercise layout and interactions with native scenes. Check record identity under filtering, and cover time linking and device selection with deterministic transitions and small finite models where feasible.
+For the native implementation, follow [Henna's verification guidance](../../VERIFICATION.md). Exercise layout and interactions with native scenes. Check record identity under filtering, and cover time linking and device selection with deterministic transitions and small finite models where feasible.

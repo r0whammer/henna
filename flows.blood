@@ -1,4 +1,4 @@
-namespace vein
+namespace henna
 
 // Slots are stable within a device. Changing the display order must not change IDs.
 struct Application { name: str, port: u64, kbps: u64 }

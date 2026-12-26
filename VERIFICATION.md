@@ -1,4 +1,4 @@
-# Verification in Vein
+# Verification in Henna
 
 State the observable guarantee first. Use the cheapest Blood-native check
 that can detect its violation, then add stronger checks where the cost of
@@ -66,8 +66,8 @@ blood test --skip-tag model
 blood test --tag model
 blood check
 blood test --slowest 5
-blood build -o Vein.exe
-.\Vein.exe --headless-render .tools\review.png --frames 2
+blood build -o Henna.exe
+.\Henna.exe --headless-render .tools\review.png --frames 2
 ```
 
 The first three commands are iteration options. Run the full suite after

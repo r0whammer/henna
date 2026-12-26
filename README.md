@@ -1,6 +1,6 @@
-# Vein
+# Henna
 
-Vein is an offline Windows x64 network observability prototype written in
+Henna is an offline Windows x64 network observability prototype written in
 [Blood](https://github.com/anomalyco/blood) with its native UI framework.
 
 ![Overview with simulated bandwidth, top devices and recent activity](preview.png)
@@ -19,7 +19,7 @@ Vein is an offline Windows x64 network observability prototype written in
 Use the sidebar or compact tabs to change workspaces while keeping the selected
 device. Each of the 24 connections has one 80-byte sample frame. The six
 devices, gateway health, rates and packet contents are
-simulated. The history is a fixed snapshot. Vein does not scan networks,
+simulated. The history is a fixed snapshot. Henna does not scan networks,
 capture traffic, read capture files or manage remote computers.
 
 See the [roadmap](ROADMAP.md) and [architecture notes](ARCHITECTURE.md).
@@ -36,16 +36,16 @@ Clang and lld-link on your PATH. From the repository root in PowerShell run
 $env:Path = "$PWD\.tools\bin;$PWD\.tools\llvm\bin;$env:Path"
 blood check
 blood test
-blood build -o Vein.exe
-.\Vein.exe
+blood build -o Henna.exe
+.\Henna.exe
 ```
 
 Use native tests because the UI scene tests require host effects.
-To refresh the screenshot, run `.\Vein.exe --headless-render preview.png --frames 2`.
+To refresh the screenshot, run `.\Henna.exe --headless-render preview.png --frames 2`.
 
 ## Correctness
 
-Vein keeps investigation logic deterministic and verifies it with Blood.
+Henna keeps investigation logic deterministic and verifies it with Blood.
 `blood check` checks types and ownership. `blood test` runs native scene tests,
 generated properties and the exhaustive demo selection model. Use
 `blood test --tag model` for the model alone. The official `verify` package
@@ -54,4 +54,4 @@ timings and reproduction steps.
 
 ## License
 
-Vein is licensed under the [MIT License](LICENSE).
+Henna is licensed under the [MIT License](LICENSE).

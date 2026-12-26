@@ -1,4 +1,4 @@
-namespace vein
+namespace henna
 
 fn hex(n: u64) -> str {
     let digits = "0123456789ABCDEF"
