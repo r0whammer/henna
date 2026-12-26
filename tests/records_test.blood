@@ -1,0 +1,86 @@
+namespace henna
+
+test "generated records retain scoped identity when reordered or incomplete" {
+    verify.property(seed: 15, trials: 256) { mut t =>
+        let source = t.pick(1000)
+        let id = t.draw<u64>()
+        let a = DeviceKey { source: source, device: id }
+        let b = DeviceKey { source: source + 1, device: id }
+        let other = DeviceKey { source: source, device: if id == 0 { 1 } else { 0 } }
+        let first = FlowKey { owner: a, flow: id }
+        let second = FlowKey { owner: b, flow: id }
+        let missing = t.bool()
+        let row = FlowRecord { key: first, service: if missing { .Missing } else { .Inferred(id) } }
+        let peer = FlowRecord { key: second }
+        let rows = [peer, row]
+        let packet = PacketRecord { key: PacketKey { parent: first, packet: id } }
+        let socket = LocalSocket { transport: .Tcp, port: 443 }
+        let device_row = DeviceRecord { key: a, name: if t.bool() { .Observed("camera") } else { .Missing } }
+        rows[1].key == first && rows[0].key != first && (rows[1].service == .Missing) == missing &&
+            rows[0].service == .Missing && rows[1].local == .Missing &&
+            device_row.key == packet.key.parent.owner && device_row.address == .Missing &&
+            packet.key != PacketKey { parent: second, packet: id } &&
+            packet.key != PacketKey { parent: FlowKey { owner: a, flow: if id == 0 { 1 } else { 0 } }, packet: id } &&
+            first != FlowKey { owner: other, flow: id } &&
+            ServiceKey { owner: a, service: id } != ServiceKey { owner: b, service: id } &&
+            PortKey { owner: a, socket: socket } != PortKey { owner: b, socket: socket } &&
+            EventKey { owner: a, event: id } != EventKey { owner: b, event: id }
+    }
+}
+
+test "local traffic distinguishes remote and switch ports without naming a service" {
+    let owner = DeviceKey { source: 1, device: 0 }
+    let socket = LocalSocket { transport: .Tcp, port: 7443 }
+    let d = DeviceRecord { key: owner, name: .Reported("Harbor"),
+        attachment: .Observed(SwitchPort { switch_id: 2, interface_id: 7 }) }
+    let flow = FlowRecord { key: FlowKey { owner: owner, flow: 0 }, local: .Observed(socket),
+        remote: .Observed(RemoteEndpoint { address: "192.0.2.1", port: 443 }) }
+    let traffic = PortRecord { key: PortKey { owner: owner, socket: socket },
+        at_ms: 0, evidence: .ObservedTraffic }
+    assert d.attachment == .Observed(SwitchPort { switch_id: 2, interface_id: 7 })
+    assert flow.local == .Observed(traffic.key.socket)
+    assert flow.remote == .Observed(RemoteEndpoint { address: "192.0.2.1", port: 443 })
+    assert flow.service == .Missing && traffic.service == .Missing
+    assert binding_state(traffic) == .TrafficOnly
+    assert SocketPort.check(0).is_some()
+    assert SocketPort.check(65535).is_some()
+    assert SocketPort.check(65536).is_none()
+}
+
+test "binding evidence separates listeners bindings stops and gaps" {
+    let owner = DeviceKey { source: 1, device: 0 }
+    let tcp = PortKey { owner: owner, socket: LocalSocket { transport: .Tcp, port: 8080 } }
+    let udp = PortKey { owner: owner, socket: LocalSocket { transport: .Udp, port: 8080 } }
+    assert tcp != udp
+    for key in [tcp, udp] {
+        let row = PortRecord { key: key, at_ms: 28 * 60000, evidence: .ReportedActive, service: .Reported(2) }
+        let expected: BindingState = if key == tcp { .Listening } else { .Bound }
+        assert binding_state(row) == expected
+        row.evidence = .ReportedStopped
+        row.at_ms = 29 * 60000
+        assert binding_state(row) == .Stopped
+        row.evidence = .ObservedTraffic
+        assert binding_state(row) == .TrafficOnly
+        row.evidence = .MissingReport
+        row.at_ms = 32 * 60000
+        row.last_activity_ms = .Observed(31 * 60000)
+        assert binding_state(row) == .Unknown
+    }
+}
+
+test "background service logs retain warning across recovery and missing report" {
+    let owner = DeviceKey { source: 1, device: 0 }
+    let key = ServiceKey { owner: owner, service: 3 }
+    let warning = LogRecord { key: EventKey { owner: owner, event: 1 }, at_ms: 26 * 60000,
+        service: .Reported(3), kind: .Reported(.Warning), message: .Reported("storage unavailable") }
+    let recorder = ServiceRecord { key: key, at_ms: 28 * 60000, name: .Reported("Recorder"),
+        status: .Reported(.Running) }
+    let gap = ReportingGap { key: EventKey { owner: owner, event: 2 },
+        at_ms: 32 * 60000, last_report_ms: .Reported(31 * 60000) }
+    let unknown = ServiceRecord { key: key, at_ms: gap.at_ms }
+    assert warning.key.owner == recorder.key.owner && gap.key.owner == unknown.key.owner
+    assert warning.service == .Reported(recorder.key.service)
+    assert warning.at_ms < recorder.at_ms && recorder.at_ms < gap.at_ms
+    assert warning.kind == .Reported(.Warning) && recorder.status == .Reported(.Running)
+    assert unknown.status == .Missing && unknown.status != .Reported(.Stopped)
+}

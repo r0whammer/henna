@@ -4,6 +4,15 @@ Henna is one Blood package in the henna namespace. The only runtime dependency i
 
 ## Source layout
 
+[Source records](src/data/records.blood) define the offline data vocabulary
+for Ports and Services & Logs. A source assigns stable device IDs. Within a
+device it assigns flow, service and event IDs, with one event sequence for
+logs and gaps. Packet IDs belong to a flow. Port rows group local sockets
+by device, transport and number. Multiple snapshots share a subject key.
+Times are milliseconds on a common timeline within a source. Service numbers
+on messages, flows and bindings refer to the enclosing device. The existing
+Studio and Harbor views still use their own fixtures.
+
 Blood discovers nested files in this package. Keep the `henna` namespace
 and run commands from the folder containing `package.blood`.
 

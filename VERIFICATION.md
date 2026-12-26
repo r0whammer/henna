@@ -87,6 +87,23 @@ time window and a sum above u32. This covers in-memory projections for
 #30 and #32, excluding UI persistence, untrusted JSON and arbitrary Unicode
 search semantics. The Blood JSON codec is trusted. Sampling is not proof.
 
+### Source records (#15, tier 2)
+
+Source and device scope must survive display reordering and missing metadata.
+Only a reported active binding means TCP listening or UDP bound. A stop is
+explicit, traffic alone identifies no service, and a gap leaves state unknown
+even with earlier activity. No record asserts external reachability.
+
+`tests/records_test.blood` samples 256 cases with seed 15, reusing numeric
+IDs across sources, devices and flows. It checks missing and inferred fields,
+reversed rows and scoped keys. Examples cover local, remote and switch ports,
+socket numbers 0, 65535 and 65536, all eight transport/evidence combinations,
+and a background service with a warning, recovery and later gap. The finite
+table covers only binding classification. Sampling does not prove identity
+uniqueness. The source must assign stable unique IDs and supply consistent
+times and provenance. No external ingestion, time aggregation or UI is tested
+by these record checks.
+
 ### Device panes (#29)
 
 Layout edits must preserve device and record identity. A single slot per

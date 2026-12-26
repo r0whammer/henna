@@ -1,0 +1,89 @@
+namespace henna
+
+// A missing value makes no claim. Each populated field carries its own origin.
+@derive(Eq) enum Evidence<T> { Missing, Observed(T), Inferred(T), Reported(T) }
+
+// Sources allocate stable IDs within the enclosing key, independently of rows.
+@derive(Copy, Eq, Hash) struct DeviceKey { source: u64, device: u64 }
+@derive(Copy, Eq, Hash) struct FlowKey { owner: DeviceKey, flow: u64 }
+@derive(Copy, Eq, Hash) struct PacketKey { parent: FlowKey, packet: u64 }
+@derive(Copy, Eq, Hash) struct ServiceKey { owner: DeviceKey, service: u64 }
+@derive(Copy, Eq, Hash) struct EventKey { owner: DeviceKey, event: u64 }
+
+type SocketPort = u64 where self <= 65535
+@derive(Copy, Eq, Hash) enum Transport { Tcp, Udp }
+@derive(Copy, Eq, Hash) struct LocalSocket { transport: Transport, port: SocketPort }
+@derive(Copy, Eq, Hash) struct PortKey { owner: DeviceKey, socket: LocalSocket }
+@derive(Eq) struct RemoteEndpoint { address: str, port: SocketPort }
+@derive(Eq) struct SwitchPort { switch_id: u64, interface_id: u64 }
+
+struct DeviceRecord {
+    key: DeviceKey
+    name: Evidence<str> = .Missing
+    address: Evidence<str> = .Missing
+    attachment: Evidence<SwitchPort> = .Missing
+}
+
+// Service references are local to the enclosing device. No lookup by number.
+struct FlowRecord {
+    key: FlowKey
+    local: Evidence<LocalSocket> = .Missing
+    remote: Evidence<RemoteEndpoint> = .Missing
+    service: Evidence<u64> = .Missing
+    last_activity_ms: Evidence<u64> = .Missing
+}
+
+struct PacketRecord {
+    key: PacketKey
+    captured_ms: Evidence<u64> = .Missing
+    wire_bytes: Evidence<u64> = .Missing
+}
+
+@derive(Copy, Eq) enum BindingState { Listening, Bound, Stopped, TrafficOnly, Unknown }
+@derive(Copy, Eq) enum PortEvidence { ReportedActive, ReportedStopped, ObservedTraffic, MissingReport }
+
+struct PortRecord {
+    key: PortKey
+    at_ms: u64
+    evidence: PortEvidence
+    service: Evidence<u64> = .Missing
+    last_activity_ms: Evidence<u64> = .Missing
+}
+
+// A local socket report says nothing about reachability from another host.
+fn binding_state(record: PortRecord) -> BindingState
+    ensures { state => (state == .Unknown) == (record.evidence == .MissingReport) } {
+    match record.evidence {
+        .ReportedActive => match record.key.socket.transport {
+            .Tcp => .Listening
+            .Udp => .Bound
+        }
+        .ReportedStopped => .Stopped
+        .ObservedTraffic => .TrafficOnly
+        .MissingReport => .Unknown
+    }
+}
+
+// Services exist independently of bindings. One service may own many sockets.
+@derive(Copy, Eq) enum ServiceStatus { Running, Stopped }
+struct ServiceRecord {
+    key: ServiceKey
+    at_ms: u64
+    name: Evidence<str> = .Missing
+    status: Evidence<ServiceStatus> = .Missing
+}
+
+@derive(Copy, Eq) enum MessageKind { Start, Stop, Restart, Warning, Info }
+struct LogRecord {
+    key: EventKey
+    at_ms: u64
+    service: Evidence<u64> = .Missing
+    kind: Evidence<MessageKind> = .Missing
+    message: Evidence<str> = .Missing
+}
+
+struct ReportingGap {
+    key: EventKey
+    at_ms: u64
+    last_report_ms: Evidence<u64> = .Missing
+}
