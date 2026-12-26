@@ -1,0 +1,137 @@
+namespace henna
+
+// Keys are immutable Studio fixture IDs, independent of project and tab order.
+@derive(Copy, Eq) enum TabAction { Open(u64), Close, Earlier, Later, Move, Projects }
+@derive(Copy, Eq, Hash) struct Group {
+    ids: [u64; 6] = [0,0,0,0,0,0], count: u64 = 0, focus: u64 = 0
+}
+@derive(Copy, Eq, Hash) struct Book {
+    groups: [Group; 2] = [Group {}, Group {}], active: u64 = 0
+}
+@derive(Copy, Eq) struct Bookmark {
+    state: State = State {}, flow_id: u64 = 0, sample_id: u64 = 0
+}
+struct Desk {
+    current: State = State {}, book: Book = Book {}, projects: bool = false,
+    saved: [Bookmark; 6] = [Bookmark {}, Bookmark {}, Bookmark {}, Bookmark {}, Bookmark {}, Bookmark {}]
+}
+
+fn focused(b: Book) -> u64 {
+    let g = b.groups[b.active]
+    if g.count == 0 { device_count() } else { g.ids[g.focus] }
+}
+
+fn append_tab(mut g: Group, id: u64) requires g.count < 6 {
+    g.ids[g.count] = id
+    g.focus = g.count
+    g.count += 1
+}
+
+fn arrange(mut b: Book, a: TabAction) {
+    if a is .Open(id) {
+        if id >= device_count() { return }
+        for side in 0..2u64 {
+            for j in 0..b.groups[side].count {
+                if b.groups[side].ids[j] == id {
+                    b.active = side
+                    b.groups[side].focus = j
+                    return
+                }
+            }
+        }
+        let side = b.active
+        append_tab(mut b.groups[side], id)
+        return
+    }
+    let side = b.active
+    let g = b.groups[side]
+    if g.count == 0 { return }
+    let i = g.focus
+    let id = g.ids[i]
+    if a == .Earlier || a == .Later {
+        if (a == .Earlier && i == 0) || (a == .Later && i + 1 == g.count) { return }
+        let j = if a == .Earlier { i - 1 } else { i + 1 }
+        g.ids[i] = g.ids[j]
+        g.ids[j] = id
+        g.focus = j
+    } else if a == .Close || a == .Move {
+        g.count -= 1
+        for j in i..g.count { g.ids[j] = g.ids[j + 1] }
+        g.ids[g.count] = 0
+        if i == g.count && i > 0 { g.focus -= 1 }
+        if a == .Move { append_tab(mut b.groups[1 - side], id) }
+        if a == .Move || g.count == 0 { b.active = 1 - side }
+    }
+    b.groups[side] = g
+    if b.groups[b.active].count == 0 { b.active = 0 }
+}
+
+fn bookmark(s: State) -> Bookmark {
+    let f = connection(s.selected, s.app, s.flow)
+    Bookmark { state: s, flow_id: f.id, sample_id: packet_id(f, s.packet) }
+}
+
+fn restore(id: u64, mark: Bookmark) -> State requires id < 6 {
+    let s = mark.state
+    if s.selected != id || s.app >= 2 { return State { selected: id, page: .Devices } }
+    if s.flow >= 2 || connection(id, s.app, s.flow).id != mark.flow_id {
+        s.flow = 0
+        s.packet = 0
+        s.offset = 0
+    } else if s.packet >= packet_count() || packet_id(connection(id, s.app, s.flow), s.packet) != mark.sample_id {
+        s.packet = 0
+        s.offset = 0
+    } else if s.offset >= 80 { s.offset = 0 }
+    s
+}
+
+fn work(mut d: Desk, a: TabAction) {
+    if d.current.replay.active { return }
+    if a == .Projects { d.projects = !d.projects; return }
+    if a is .Open(id) { if id >= device_count() { return } }
+    d.projects = false
+    let old = focused(d.book)
+    if old < 6 {
+        d.saved[old] = if a == .Close { Bookmark {} } else { bookmark(d.current) }
+    }
+    arrange(mut d.book, a)
+    let id = focused(d.book)
+    let clock = d.current.replay
+    if id < 6 {
+        let mark = d.saved[id]
+        d.current = if mark.sample_id == 0 { State { selected: id, page: .Devices } } else { restore(id, mark) }
+    } else if old < 6 { d.current = State {} }
+    d.current.replay = clock
+}
+
+fn on_desk(mut d: Desk, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> {
+    if msg is .Work(a) { work(mut d, a); return move cmds }
+    if msg is .ShowTab(id, page) {
+        if !d.current.replay.active {
+            for g in d.book.groups {
+                if g.count > 0 && g.ids[g.focus] == id {
+                    work(mut d, .Open(id))
+                    update(mut d.current, .Go(page))
+                    break
+                }
+            }
+        }
+        return move cmds
+    }
+    if focused(d.book) < 6 {
+        if msg == .Replay(.Switch) {
+            let id = focused(d.book)
+            if d.current.replay.active { d.current.page = d.saved[id].state.page }
+            else { d.saved[id] = bookmark(d.current) }
+        }
+        if msg is .Pick(i) { work(mut d, .Open(i)); return move cmds }
+        if msg is .Profile(i) {
+            if !d.current.replay.active && i < device_count() {
+                work(mut d, .Open(i))
+                update(mut d.current, .Go(.Devices))
+            }
+            return move cmds
+        }
+    }
+    on(mut d.current, move msg, move cmds)
+}

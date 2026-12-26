@@ -7,6 +7,14 @@ Henna is an offline Windows x64 network observability prototype written in
 
 ## Explore the demo
 
+Open a device under **Work** or **Home** in the sidebar. At compact widths
+choose **Projects** first. Phone belongs to both projects and shares one tab.
+Use **<** and **>** to reorder the active tab, **Move to B** to start a
+second group, and **Close** to forget a tab without removing the device.
+Each group shows its selected endpoint, packet and byte. Choose **Traffic**
+or **Capture** on either card to work on that device in the full view.
+The compact layout shows the other group above the active view.
+
 1. On **Overview**, select the time range to switch between 15 and 5 minutes.
 2. Choose a top device or recent event to open **Devices**.
 3. Select either application to open **Traffic**, then choose one of its two connections.
