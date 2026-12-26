@@ -24,6 +24,20 @@ language`, `blood guide testing` and `blood guide effects`.
   and [translation validation](https://github.com/anomalyco/blood/issues/1753)
   as proposals. Reassess only Blood-native approaches.
 
+## Platform coverage
+
+Current build and hardware evidence is for Windows x64. For each
+[planned target](ROADMAP.md#platforms), record the revision, Blood version,
+OS and architecture or browser version, build steps and observed results.
+Distinguish simulator runs from physical devices. Record any host effects
+that prevent a test from running and the resulting gaps.
+
+Compare the same actions across hosts. Find HB-CAM-017, link Ports to the
+14:28 restart and check that TCP 554 recovers while Traffic keeps its own
+time. In Studio LAN, select a packet byte and check that resizing preserves
+the selection. Exercise focus or touch and replay timers on each host.
+Shared model results alone cannot establish rendering or event delivery.
+
 ## Risk and current evidence
 
 ### Harbor workspace (#7, #31–33, #44–45, #48–51)
