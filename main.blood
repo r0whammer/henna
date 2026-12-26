@@ -1,9 +1,9 @@
 namespace vein
 
 @derive(Copy, Eq) enum Page { Overview, Devices, Traffic, Capture }
-@derive(Copy, Eq) enum Msg { Go(Page), Pick(u64), Profile(u64), Layer(u64), Range }
+@derive(Copy, Eq) enum Msg { Go(Page), Pick(u64), Profile(u64), App(u64), Connect(u64), Offset(u64), Range }
 @derive(Copy) struct State {
-    page: Page = .Overview, selected: u64 = 0, layer: u64 = 0, short: bool = false
+    page: Page = .Overview, selected: u64 = 0, app: u64 = 0, flow: u64 = 0, offset: u64 = 0, short: bool = false
 }
 
 fn update(mut s: State, msg: Msg) {
@@ -12,14 +12,32 @@ fn update(mut s: State, msg: Msg) {
         .Pick(i) => {
             if i < device_count() && i != s.selected {
                 s.selected = i
-                s.layer = 0
+                s.app = 0
+                s.flow = 0
+                s.offset = 0
             }
         }
         .Profile(i) => {
             update(mut s, .Pick(i))
             s.page = .Devices
         }
-        .Layer(i) => s.layer = i
+        .App(i) => {
+            if i < 2 {
+                if i != s.app {
+                    s.app = i
+                    s.flow = 0
+                    s.offset = 0
+                }
+                s.page = .Traffic
+            }
+        }
+        .Connect(i) => {
+            if i < 2 && i != s.flow {
+                s.flow = i
+                s.offset = 0
+            }
+        }
+        .Offset(i) => { if i < layer_start(4) { s.offset = i } }
         .Range => s.short = !s.short
     }
 }

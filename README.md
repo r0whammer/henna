@@ -9,12 +9,15 @@ Vein is an offline Windows x64 network observability prototype written in
 
 1. On **Overview**, select the time range to switch between 15 and 5 minutes.
 2. Choose a top device or recent event to open **Devices**.
-3. Select the active application to see its conversation in **Traffic**.
-4. Choose **Inspect sample packet** in Traffic. In **Capture**, select Ethernet,
-   IPv4, TCP or TLS to see a byte range and explanation.
+3. Select either application to open **Traffic**, then choose one of its two connections.
+4. Choose **Inspect sample packet**. In **Capture**, select a protocol layer or
+   a hex or ASCII cell. Both views highlight the selected byte. The readout
+   shows the complete field value and the individual byte.
+5. Choose **Back to conversation** to return to the same application and connection.
 
 Use the sidebar or compact tabs to change workspaces while keeping the selected
-device. The six devices, gateway health, rates and packet descriptions are
+device. Each of the 24 connections has one 80-byte sample frame. The six
+devices, gateway health, rates and packet contents are
 simulated. The history is a fixed snapshot. Vein does not scan networks,
 capture traffic, read capture files or manage remote computers.
 

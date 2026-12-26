@@ -1,6 +1,6 @@
 namespace vein
 
-// One flow per device. Rates are tenths of a megabit per second.
+// Device totals. Rates are tenths of a megabit per second.
 struct Device {
     name: str, link: str, app: str, port: u64, down: u64, up: u64
 }

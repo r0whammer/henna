@@ -15,7 +15,9 @@ fn device_row(mut v: ui.View<Msg>, i: u64, active: bool, msg: Msg) {
 
 
 fn explore(s: State, mut v: ui.View<Msg>, width: f32) {
-    if width >= 710.0 {
+    if s.page == .Capture {
+        capture(s, mut v, width)
+    } else if width >= 710.0 {
         v.row("split", ui.Box { gap: 16.0 }) { mut v =>
             inventory(s, mut v, 316.0)
             detail(s, mut v)
@@ -50,42 +52,40 @@ fn detail(s: State, mut v: ui.View<Msg>) {
                 metric(mut v, "Upload", rate(d.up), violet())
             }
             label(mut v, "source", "Simulated profile  /  Studio LAN", mint(), 13.0)
-            label(mut v, "app", "Active application", muted(), 14.0)
-            action(mut v, "flow", "${d.app}   >", .Go(.Traffic))
-        } else {
-            label(mut v, "app", d.app, cyan(), 17.0)
-            label(mut v, "endpoint", "192.0.2.${8 + i}:${d.port}    /    TCP + TLS", muted(), 14.0)
-            if s.page == .Traffic {
-                label(mut v, "port", "Local port  ${51042 + i}", snow(), 15.0)
-                label(mut v, "privacy", "Encrypted application data", mint(), 14.0)
-                action(mut v, "inspect", "Inspect sample packet   >", .Go(.Capture))
-                action(mut v, "profile", "<   Device profile", .Go(.Devices))
-            } else {
-                packet(s, mut v)
-                action(mut v, "back", "<   Back to conversation", .Go(.Traffic))
+        }
+        label(mut v, "apps", "Applications", muted(), 14.0)
+        v.col("apps-list", ui.Box { gap: 4.0 }) { mut v =>
+            for j in 0..2u64 {
+                let a = application(i, j)
+                let style = interactive(mut v, j == s.app)
+                v.row_ix(j, ui.Box { style: style, align: .Center }) { mut v =>
+                    v.on_click(.App(j))
+                    v.col("info", ui.Box { gap: 4.0 }) { mut v =>
+                        label(mut v, "app", a.name, if j == s.app { cyan() } else { snow() }, 15.0)
+                        label(mut v, "count", "2 connections", muted(), 13.0)
+                    }
+                    label(mut v, "rate", bandwidth(a.kbps), snow(), 14.0)
+                }
             }
         }
-    }
-}
-
-fn layer(mut v: ui.View<Msg>, selected: u64, i: u64, name: str, span: str, explanation: str) {
-    let style = interactive(mut v, selected == i)
-    v.col_ix(i, ui.Box { style: style, gap: 8.0 }) { mut v =>
-        v.on_click(.Layer(i))
-        v.row("header", ui.Box {}) { mut v =>
-            label(mut v, "name", name, if i == selected { cyan() } else { snow() }, 15.0)
-            v.space()
-            label(mut v, "span", span, muted(), 13.0)
+        if s.page == .Traffic {
+            label(mut v, "connections", "Connections   /   TCP + TLS", muted(), 14.0)
+            v.col("flows", ui.Box { gap: 4.0 }) { mut v =>
+                for j in 0..2u64 {
+                    let f = connection(i, s.app, j)
+                    let style = interactive(mut v, j == s.flow)
+                    v.row_ix(j, ui.Box { style: style, align: .Center }) { mut v =>
+                        v.on_click(.Connect(j))
+                        v.col("info", ui.Box { gap: 4.0 }) { mut v =>
+                            label(mut v, "endpoint", endpoint(f), if j == s.flow { violet() } else { snow() }, 15.0)
+                            label(mut v, "port", "Local port  ${f.local}", muted(), 13.0)
+                        }
+                        label(mut v, "rate", bandwidth(f.kbps), snow(), 14.0)
+                    }
+                }
+            }
+            action(mut v, "inspect", "Inspect sample packet   >", .Go(.Capture))
+            action(mut v, "profile", "<   Device profile", .Go(.Devices))
         }
-        if i == selected { label(mut v, "info", explanation, snow(), 14.0) }
     }
-}
-
-fn packet(s: State, mut v: ui.View<Msg>) {
-    label(mut v, "packet", "Packet #${1482 + s.selected}    /    1,514 bytes", snow(), 17.0)
-    label(mut v, "hint", "Select a layer to explore its byte range", muted(), 13.0)
-    layer(mut v, s.layer, 0, "Ethernet", "0 - 13", "Local delivery via the gateway")
-    layer(mut v, s.layer, 1, "IPv4", "14 - 33", "Routes data to 192.0.2.${8 + s.selected}")
-    layer(mut v, s.layer, 2, "TCP", "34 - 53", "ACK set  /  Port ${51042 + s.selected} to ${device(s.selected).port}")
-    layer(mut v, s.layer, 3, "TLS", "54 - 1513", "1,460 bytes of encrypted traffic")
 }

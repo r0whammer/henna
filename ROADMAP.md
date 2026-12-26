@@ -8,7 +8,9 @@
 - [x] Add compact navigation, scrolling, directional bandwidth history and recent activity.
 - [x] Exercise navigation and packet context in native scene tests.
 - [ ] Test keyboard focus, high DPI, minimum width and resizing on Windows hardware.
-- [ ] Add multiple applications and connections per device, stable IDs and breadcrumbs.
+- [x] Add two applications per device and two connections per application with stable demo IDs.
+- [x] Link sample protocol layers, field explanations and selectable hex and ASCII bytes.
+- [ ] Add direct breadcrumb navigation and multiple packets per conversation.
 - [ ] Add controllable demo playback, empty states and offline devices.
 
 ## Phase 2 - Data and inspection
@@ -16,7 +18,7 @@
 - [ ] Define source-aware records for devices, flows and packets. Distinguish observed, inferred and reported fields.
 - [ ] Persist settings and local device profiles with names, groups and tags.
 - [ ] Read user-selected PCAP and PCAPNG files offline. Validate lengths and handle truncated records.
-- [ ] Link protocol fields to hex and ASCII selections. Add search, filters, annotations and comparison.
+- [ ] Extend the synchronized byte inspector to variable-length capture records. Add search, filters, annotations and comparison.
 
 ## Phase 3 - Authorized monitoring
 

@@ -1,0 +1,78 @@
+namespace vein
+
+fn layer_start(i: u64) -> u64 {
+    match i { 0 => 0, 1 => 14, 2 => 34, 3 => 54, _ => 80 }
+}
+
+fn layer_at(offset: u64) -> u64 {
+    if offset < 14 { 0 } else if offset < 34 { 1 } else if offset < 54 { 2 } else { 3 }
+}
+
+fn word(data: [u8], pos: u64) -> u64 {
+    data[pos].to_u64() * 256 + data[pos + 1].to_u64()
+}
+
+fn checksum(data: [u8], start: u64, count: u64, seed: u64) -> u64 {
+    let sum = seed
+    for j in 0..count { sum += word(data, start + j * 2) }
+    while sum > 65535 { sum = sum / 65536 + sum % 65536 }
+    65535 - sum
+}
+
+fn pseudo(data: [u8]) -> u64 {
+    word(data, 26) + word(data, 28) + word(data, 30) + word(data, 32) + 6 + 46
+}
+
+// Outbound Ethernet frame, no FCS. The TLS body is synthetic opaque data.
+fn frame(i: u64, f: Flow) -> Vec<u8> {
+    let b = std.bytes.Bytes.new()
+    b.push_u32_be(0x02000000)
+    b.push_u16_be(1)
+    b.push_u32_be(0x02000000)
+    b.push_u16_be((24 + i).to_u16())
+    b.push_u16_be(0x0800)
+    b.push_u16_be(0x4500)
+    b.push_u16_be(66)
+    b.push_u16_be((1482 + f.id).to_u16())
+    b.push_u16_be(0x4000)
+    b.push_u16_be(0x4006)
+    b.push_u16_be(0)
+    b.push_u32_be((0x0A000018u64 + i).to_u32())
+    b.push_u32_be((0xC0000200u64 + f.host).to_u32())
+    b.push_u16_be(f.local.to_u16())
+    b.push_u16_be(f.remote.to_u16())
+    b.push_u32_be(1001)
+    b.push_u32_be(801)
+    b.push_u16_be(0x5018)
+    b.push_u16_be(32768)
+    b.push_u32_be(0)
+    b.push_byte(23)
+    b.push_u16_be(0x0303)
+    b.push_u16_be(21)
+    for j in 0..21u64 { b.push_byte(((j * 97 + f.id * 43 + j * j * 7 + 58) % 256).to_u8()) }
+    let data = std.bytes.Bytes.into_vec(move b)
+    let ip = checksum(data, 14, 10, 0)
+    let tcp = checksum(data, 34, 23, pseudo(data))
+    data[24] = (ip / 256).to_u8()
+    data[25] = (ip % 256).to_u8()
+    data[50] = (tcp / 256).to_u8()
+    data[51] = (tcp % 256).to_u8()
+    move data
+}
+
+test "sample headers, lengths and checksums match each connection" {
+    for i in 0..device_count() {
+        for j in 0..4u64 {
+            let f = connection(i, j / 2, j % 2)
+            let data = frame(i, f)
+            assert data.len() == layer_start(4)
+            assert word(data, 16) + 14 == data.len()
+            assert word(data, 57) + 59 == data.len()
+            assert word(data, 34) == f.local
+            assert word(data, 36) == f.remote
+            assert data[33].to_u64() == f.host
+            assert checksum(data, 14, 10, 0) == 0
+            assert checksum(data, 34, 23, pseudo(data)) == 0
+        }
+    }
+}

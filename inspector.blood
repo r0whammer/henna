@@ -1,0 +1,186 @@
+namespace vein
+
+fn hex(n: u64) -> str {
+    let digits = "0123456789ABCDEF"
+    let hi = n / 16
+    let lo = n % 16
+    "${digits[hi..hi + 1]}${digits[lo..lo + 1]}"
+}
+
+fn printable(n: u64) -> str {
+    if n < 32 || n > 126 { return "." }
+    let chars = std.bytes.Bytes.new()
+    chars.push_byte(n.to_u8())
+    chars.to_str() ?? "."
+}
+
+fn field_name(n: u64) -> str {
+    if n < 6 { return "Destination MAC" }
+    if n < 12 { return "Source MAC" }
+    if n < 14 { return "EtherType" }
+    if n < 16 { return "Version, header size and service" }
+    if n < 18 { return "IP length" }
+    if n < 20 { return "Identification" }
+    if n < 22 { return "Fragment flags and offset" }
+    if n == 22 { return "Time to live" }
+    if n == 23 { return "Protocol" }
+    if n < 26 { return "IP checksum" }
+    if n < 30 { return "Source address" }
+    if n < 34 { return "Destination address" }
+    if n < 36 { return "Source port" }
+    if n < 38 { return "Destination port" }
+    if n < 42 { return "Sequence number" }
+    if n < 46 { return "Acknowledgment number" }
+    if n == 46 { return "TCP header size" }
+    if n == 47 { return "TCP flags" }
+    if n < 50 { return "Receive window" }
+    if n < 52 { return "TCP checksum" }
+    if n < 54 { return "Urgent pointer" }
+    if n == 54 { return "Record type" }
+    if n < 57 { return "Record version" }
+    if n < 59 { return "Record length" }
+    "Simulated opaque data"
+}
+
+fn layer_color(i: u64) -> ui.Color {
+    match i { 0 => mint(), 1 => cyan(), 2 => violet(), _ => ui.Color.srgb(251, 191, 36, 1.0) }
+}
+
+fn layer_title(i: u64) -> str {
+    match i { 0 => "Ethernet", 1 => "IPv4", 2 => "TCP", _ => "TLS" }
+}
+
+fn capture(s: State, mut v: ui.View<Msg>, width: f32) {
+    let f = connection(s.selected, s.app, s.flow)
+    let data = frame(s.selected, f)
+    if width >= 760.0 {
+        v.row("packet", ui.Box { gap: 16.0 }) { mut v =>
+            layers(s, mut v, f, 320.0)
+            dump(s, mut v, data)
+        }
+    } else {
+        layers(s, mut v, f, width)
+        dump(s, mut v, data)
+    }
+}
+
+fn layers(s: State, mut v: ui.View<Msg>, f: Flow, width: f32) {
+    let card = panel(mut v)
+    v.col("layers", ui.Box { w: .Fixed(width), ..card }) { mut v =>
+        action(mut v, "back", "<   Back to conversation", .Go(.Traffic))
+        label(mut v, "name", device(s.selected).name, snow(), 21.0)
+        label(mut v, "app", application(s.selected, s.app).name, cyan(), 16.0)
+        label(mut v, "from", "From    10.0.0.${24 + s.selected}:${f.local}", muted(), 14.0)
+        label(mut v, "to", "To         ${endpoint(f)}", muted(), 14.0)
+        label(mut v, "packet", "Packet #${1482 + f.id}    /    80 bytes", snow(), 17.0)
+        for i in 0..4u64 {
+            let active = layer_at(s.offset) == i
+            let style = interactive(mut v, active)
+            v.col_ix(i, ui.Box { style: style, gap: 6.0 }) { mut v =>
+                v.on_click(.Offset(layer_start(i)))
+                v.row("head", ui.Box {}) { mut v =>
+                    label(mut v, "name", layer_title(i), layer_color(i), 15.0)
+                    v.space()
+                    label(mut v, "span", "${layer_start(i)} - ${layer_start(i + 1) - 1}", muted(), 13.0)
+                }
+                if active {
+                    let info = match i {
+                        0 => "Local delivery to the gateway"
+                        1 => "IPv4 routing   /   TTL 64"
+                        2 => "PSH + ACK   /   26 bytes of data"
+                        _ => "21 simulated payload bytes"
+                    }
+                    label(mut v, "info", info, snow(), 14.0)
+                }
+            }
+        }
+    }
+}
+
+fn dump(s: State, mut v: ui.View<Msg>, data: [u8]) {
+    let card = panel(mut v)
+    let selected = v.style(ui.Style { bg: .Some(crimson()), radius: 4.0 })
+    let normal = v.style(ui.Style { hover_bg: .Some(slate()), radius: 4.0 })
+    let n = s.offset
+    let value = data[n].to_u64()
+    v.col("bytes", card) { mut v =>
+        label(mut v, "title", "Packet bytes", snow(), 19.0)
+        label(mut v, "hint", "Decimal offset    /    Hexadecimal    /    ASCII", muted(), 13.0)
+        for row in 0..10u64 {
+            v.row_ix(row, ui.Box { align: .Center, gap: 2.0 }) { mut v =>
+                label(mut v, "offset", if row < 2 { "0${row * 8}" } else { "${row * 8}" }, muted(), 13.0)
+                for j in 0..16u64 {
+                    let pos = row * 8 + j % 8
+                    let b = data[pos].to_u64()
+                    let color = if pos == n { snow() } else { layer_color(layer_at(pos)) }
+                    if j == 8 { v.col("gap", ui.Box { w: .Fixed(8.0) }) { mut _v => } }
+                    let size = if j < 8 { ui.Sizing.Fill } else { ui.Sizing.Fixed(13.0) }
+                    v.col_ix(j, ui.Box { w: size, align: .Center, pad: ui.Insets.xy(0.0, 4.0), style: if pos == n { selected } else { normal } }) { mut v =>
+                        v.on_click(.Offset(pos))
+                        label(mut v, "value", if j < 8 { hex(b) } else { printable(b) }, color, 13.0)
+                    }
+                }
+            }
+        }
+        label(mut v, "field", "${layer_title(layer_at(n))}   /   ${field_name(n)}", layer_color(layer_at(n)), 15.0)
+        label(mut v, "decoded", decoded(data, n), snow(), 14.0)
+        label(mut v, "value", "Byte $n     0x${hex(value)}     Decimal $value", muted(), 14.0)
+    }
+}
+
+fn address(data: [u8], start: u64) -> str {
+    "${data[start]}.${data[start + 1]}.${data[start + 2]}.${data[start + 3]}"
+}
+
+fn mac(data: [u8], start: u64) -> str {
+    let result = ""
+    for i in 0..6u64 {
+        if i > 0 { result.push(":") }
+        result.push(hex(data[start + i].to_u64()))
+    }
+    move result
+}
+
+// Interpret fields in the fixed demo layout, including both bytes of each port.
+fn decoded(data: [u8], n: u64) -> str {
+    if n < 6 { return mac(data, 0) }
+    if n < 12 { return mac(data, 6) }
+    if n < 14 { return "0x0800   /   IPv4" }
+    if n < 16 { return "IPv4   /   20-byte header   /   Default service" }
+    if n < 18 { return "${word(data, 16)} bytes including IP header" }
+    if n < 20 { return "Datagram #${word(data, 18)}" }
+    if n < 22 { return "Do not fragment   /   Offset 0" }
+    if n == 22 { return "${data[22]} hops remaining" }
+    if n == 23 { return "6   /   TCP" }
+    if n < 26 { return "${word(data, 24)}   /   IPv4 header" }
+    if n < 30 { return address(data, 26) }
+    if n < 34 { return address(data, 30) }
+    if n < 36 { return "Local port ${word(data, 34)}" }
+    if n < 38 { return "Remote port ${word(data, 36)}" }
+    if n < 42 { return "First data byte   /   ${word(data, 38) * 65536 + word(data, 40)}" }
+    if n < 46 { return "Next expected byte   /   ${word(data, 42) * 65536 + word(data, 44)}" }
+    if n == 46 { return "20 bytes   /   No TCP options" }
+    if n == 47 { return "PSH + ACK   /   Push and acknowledge" }
+    if n < 50 { return "${word(data, 48)} bytes before scaling" }
+    if n < 52 { return "${word(data, 50)}   /   TCP segment" }
+    if n < 54 { return "No urgent data" }
+    if n == 54 { return "23   /   Application data" }
+    if n < 57 { return "0x0303   /   Legacy record version" }
+    if n < 59 { return "${word(data, 57)} bytes after the record header" }
+    "Payload byte ${n - 59} of 0 - 20"
+}
+
+test "byte labels and complete field values agree" {
+    let data = frame(4, connection(4, 0, 1))
+    assert decoded(data, 26) == "10.0.0.28"
+    assert decoded(data, 36) == "Remote port 993"
+    assert decoded(data, 36) == decoded(data, 37)
+    assert decoded(data, 0) == "02:00:00:00:00:01"
+    assert hex(255) == "FF"
+    assert printable(65) == "A"
+    assert printable(0) == "."
+    for i in 0..80u64 {
+        assert layer_start(layer_at(i)) <= i
+        assert layer_start(layer_at(i) + 1) > i
+    }
+}
