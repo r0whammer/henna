@@ -1,0 +1,137 @@
+namespace henna
+
+fn camera_state(slot: u64, m: u64) -> BindingState {
+    if m < 22 || m > 31 { return .Unknown }
+    match slot {
+        0 => .Listening
+        1 => if m == 26 || m == 27 { .Stopped } else { .Listening }
+        2 => .Bound
+        3 => if m == 24 || m == 25 || m == 26 || m == 27 || m == 28 { .Listening } else { .Stopped }
+        4 => if m <= 27 { .Stopped } else { .Listening }
+        _ => if m == 23 || m == 27 || m == 31 { .TrafficOnly } else { .Unknown }
+    }
+}
+
+test "ports camera report times retain historical activity through a gap" {
+    assert last_report_minute(0) == .Some(31) && last_report_minute(1) == .Some(32)
+    assert last_report_minute(2).is_none()
+    assert port_slots(0).len() == 6 && port_slots(1).len() == 1 && port_slots(2).is_empty()
+    assert binding_port(6) == 0 && binding_port(7) == 7443
+    assert service_running(0, 6, 31) == .Some(true) && service_running(0, 7, 31).is_none()
+    assert service_running(0, 0, 32).is_none() && service_running(1, 0, 32) == .Some(true)
+    for slot in [0u64, 1, 2, 3, 4, 7] {
+        let rows = port_reports(0, slot)
+        let last: Option<u64> = .None
+        for m in 17..33u64 {
+            let state = camera_state(slot, m)
+            if state != .Unknown && state != .Stopped { last = .Some(m) }
+            let slice = port_slice(rows, binding_key(0, slot), m)
+            assert slice.state == state && slice.last == last
+        }
+        if slot == 7 { for row in rows { assert row.service == .Missing } }
+        assert port_slice(rows, binding_key(1, slot), 31) == PortSlice {}
+    }
+}
+
+test "generated ports match an independent scan across reordered and missing reports" {
+    verify.property(seed: 49, trials: 256) { mut t =>
+        let minute = 17 + t.pick(16)
+        let slot = port_slots(0)[t.pick(6)]
+        let input = port_reports(0, slot)
+        let rows = Vec.new<PortRecord>()
+        let reverse = t.bool()
+        let last: Option<u64> = .None
+        let current: BindingState = .Unknown
+        for i in 0..input.len() {
+            if t.bool() { continue }
+            let row = input[if reverse { input.len() - i - 1 } else { i }]
+            let at = row.at_ms / 60000
+            if at == minute { current = camera_state(slot, at) }
+            if t.bool() {
+                rows.push(PortRecord { key: row.key, at_ms: row.at_ms, evidence: row.evidence })
+            }
+            rows.push(move row)
+        }
+        rows.push(PortRecord { key: binding_key(1, slot), at_ms: minute * 60000, evidence: .ReportedActive })
+        for m in 17..minute + 1 {
+            for r in rows {
+                if r.key.owner == harbor_key(0) && r.at_ms == m * 60000 && camera_state(slot, m) != .Stopped {
+                    last = .Some(m)
+                }
+            }
+        }
+        port_slice(rows, binding_key(0, slot), minute) == PortSlice { state: current, last: last }
+    }
+}
+
+test "ports sort preserves stable selection and rejects background services" {
+    let p = PortsState {}
+    change_ports(mut p, .Select(1))
+    change_ports(mut p, .Select(6))
+    change_ports(mut p, .Select(999))
+    for m in 17..33u64 {
+        for column in [PortsSort.Name, PortsSort.Activity, PortsSort.Number] {
+            for descending in [false, true] {
+                change_ports(mut p, .Sort(column))
+                let slots = sorted_ports(0, p, m)
+                assert slots.len() == 6 && p.selected == 1 && p.descending == descending
+                for slot in port_slots(0) { assert slots.contains(slot) }
+                for i in 1..slots.len() {
+                    let a = port_sort_value(0, slots[i - 1], m, column)
+                    let b = port_sort_value(0, slots[i], m, column)
+                    assert a == b || (a > b) == descending
+                }
+            }
+        }
+    }
+}
+
+struct PortScene { ports: PortsState = PortsState {}, minute: u64 = 31 }
+
+fn draw_port_scene(s: PortScene, mut v: ui.View<Msg>) {
+    let compact = v.width() < 600.0
+    v.col("scene", ui.Box {}) { mut v =>
+        report_controls(mut v, 0, s.minute, compact)
+        ports_view(mut v, 0, s.ports, s.minute, compact)
+    }
+}
+
+fn port_input(mut s: PortScene, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> {
+    if msg is .Ports(a) { change_ports(mut s.ports, a) }
+    if msg is .Report(m) { s.minute = m }
+    move cmds
+}
+
+test "ports scenes keep selection while sorting stepping and choosing report times" {
+    for width in [480.0f32, 1120.0f32] {
+        let w = ui.Scene.open<Msg>(512, width, 640.0)
+        let sh = ui.FakeShell {}
+        let s = PortScene {}
+        let root = ui.key("scene")
+        let time = root.child("reports").child("time")
+        let ports = root.child("ports")
+        let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw_port_scene)
+        w.input_with(mut s, .Activate { id: ports.index(1) }, draw_port_scene, port_input)
+        let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw_port_scene)
+        w.input_with(mut s, .Activate { id: ports.child("order").child("Service") }, draw_port_scene, port_input)
+        assert s.ports.by == .Name && s.ports.selected == 1
+        for m in [26u64, 28, 29, 31, 32, 17] {
+            let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw_port_scene)
+            let button = root.child("reports").child("minutes").index(m)
+            w.input_with(mut s, .Activate { id: button }, draw_port_scene, port_input)
+            assert s.minute == m && s.ports.selected == 1
+            let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw_port_scene)
+            assert w.rect_of(time.child("gap")).is_some() == (m == 32 || m == 17)
+            assert w.rect_of(time.child("back")).is_some() == (m > 17)
+            assert w.rect_of(time.child("forward")).is_some() == (m < 32)
+        }
+        w.input_with(mut s, .Activate { id: time.child("latest") }, draw_port_scene, port_input)
+        assert s.minute == 31
+        let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw_port_scene)
+        w.input_with(mut s, .Activate { id: time.child("back") }, draw_port_scene, port_input)
+        assert s.minute == 30
+        let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw_port_scene)
+        w.input_with(mut s, .Activate { id: time.child("forward") }, draw_port_scene, port_input)
+        assert s.minute == 31
+    }
+}

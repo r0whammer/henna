@@ -1,0 +1,137 @@
+namespace henna
+
+fn find_input(move value: str) -> Msg { .Harbor(.Query(log_text(value))) }
+
+fn availability_text(s: Availability) -> str {
+    match s { .Online => "Online", .Offline => "Offline 14:32", .Unreported => "No report" }
+}
+
+fn harbor_list(mut v: ui.View<Msg>, d: Desk, searching: bool) {
+    let rows = Vec.new<u64>()
+    if searching { for id in d.matches { rows.push(id) } }
+    else { for i in 0..6u64 { rows.push(i) } }
+    if searching {
+        v.row("page", ui.Box { gap: 6.0, align: .Center }) { mut v =>
+            label(mut v, "number", "Page ${d.skip / 12 + 1}", muted(), 12.0)
+            if d.skip > 0 { report_button(mut v, "prev", "Previous", .Harbor(.More(false)), false) }
+            if rows.len() > 12 { report_button(mut v, "next", "Next", .Harbor(.More(true)), false) }
+        }
+    }
+    for j in 0..rows.len() {
+        if j == 12 { break }
+        let id = rows[j]
+        let row = harbor_device(id)
+        if !searching && (id == 0 || id == 3) {
+            label(mut v, "group-$id", "${row.project}   /   3", muted(), 13.0)
+        }
+        let active = focused(d.fleet) < 6 && id == d.owners[focused(d.fleet)]
+        let style = interactive(mut v, active)
+        v.col_ix(id, ui.Box { style: style, gap: 3.0 }) { mut v =>
+            v.on_click(.Harbor(.Tab(.Open(id))))
+            label(mut v, "name", row.name, if active { cyan() } else { snow() }, 14.0)
+            let status = availability_text(row.status)
+            label(mut v, "status", if searching { "${row.site}    ${row.address}    $status" } else { status },
+                if row.status == .Offline { crimson() } else { muted() }, 12.0)
+            if !searching && (id == 4 || id == 5) { label(mut v, "site", row.site, muted(), 11.0) }
+        }
+    }
+    if rows.is_empty() { label(mut v, "none", "No matching devices", muted(), 14.0) }
+}
+
+fn fleet_tabs(mut v: ui.View<Msg>, d: Desk, compact: bool) {
+    v.row("tabs", ui.Box { gap: 3.0, align: .Center }) { mut v =>
+        for side in 0..2u64 {
+            let g = d.fleet.groups[side]
+            if g.count == 0 { continue }
+            label(mut v, "group-$side", if side == 0 { "A" } else { "B" }, muted(), 12.0)
+            for pos in 0..g.count {
+                let i = g.ids[pos]
+                let id = d.owners[i]
+                let name = if compact { "#${i+1}" } else if id == 4 || id == 5 { "Door ${id-3}" } else { harbor_device(id).name }
+                report_button(mut v, "tab-$i", name, .Harbor(.Tab(.Open(id))), focused(d.fleet) == i)
+            }
+        }
+        report_button(mut v, "add", "+", .Harbor(.Find), false)
+        v.space()
+        if focused(d.fleet) < 6 {
+            report_button(mut v, "left", "<", .Harbor(.Tab(.Earlier)), false)
+            report_button(mut v, "right", ">", .Harbor(.Tab(.Later)), false)
+            report_button(mut v, "move", if d.fleet.active == 0 { "Move to B" } else { "Move to A" }, .Harbor(.Tab(.Move)), false)
+            report_button(mut v, "close", "Close", .Harbor(.Tab(.Close)), false)
+        }
+    }
+}
+
+fn device_banner(mut v: ui.View<Msg>, id: u64, c: DeviceCase, compact: bool) {
+    let row = harbor_device(id)
+    let attachment = match row.attachment {
+        .None => "Switch unknown"
+        .Some(a) => "SW-${a.switch_id}   /   Port ${a.interface_id}"
+    }
+    v.row("identity", ui.Box { gap: 10.0, align: .Center }) { mut v =>
+        label(mut v, "name", row.name, snow(), 19.0)
+        label(mut v, "role", row.role, muted(), 13.0)
+        label(mut v, "status", availability_text(row.status), if id == 0 { crimson() } else { muted() }, 13.0)
+        if !compact { v.space(); label(mut v, "meta", "${row.address}    /    ${row.site}    /    $attachment", muted(), 13.0) }
+    }
+    if compact { label(mut v, "meta", "${row.address}    /    ${row.site}    /    $attachment", muted(), 12.0) }
+    if !c.review.active {
+        v.row("tools", ui.Box { gap: 6.0 }) { mut v =>
+            report_button(mut v, "ports", "Ports", .Harbor(.Ports), !c.services)
+            report_button(mut v, "logs", "Services & Logs", .Harbor(.Services), c.services)
+            if c.from_logs { report_button(mut v, "back", "Back to logs", .Harbor(.Back), false) }
+        }
+        report_controls(mut v, id, c.minute, compact)
+    }
+}
+
+fn harbor_shell(d: Desk, mut v: ui.View<Msg>) {
+    let width = v.width()
+    let height = v.height()
+    let compact = width < 1000.0
+    let w = width - (if compact { 24.0 } else { 206.0 })
+    let root = v.style(ui.Style { bg: .Some(midnight()), pad: ui.Insets.all(12.0) })
+    let rail = v.style(ui.Style { bg: .Some(graphite()), pad: ui.Insets.all(8.0), radius: 7.0 })
+    let slot = focused(d.fleet)
+    v.col("harbor", ui.Box { style: root, h: .Fill, gap: 6.0 }) { mut v =>
+        v.row("bar", ui.Box { align: .Center, gap: 8.0 }) { mut v =>
+            label(mut v, "logo", "Henna", crimson(), 21.0)
+            if !compact { label(mut v, "project", "Projects   /   2 groups", muted(), 13.0) }
+            v.space()
+            report_button(mut v, "reset", "Reset demo", .Harbor(.Reset), false)
+            report_button(mut v, "find", if d.finding { "Dismiss" } else { "Find devices" }, .Harbor(.Find), d.finding)
+            report_button(mut v, "studio", "Studio LAN", .Harbor(.Studio), false)
+        }
+        v.row("workspace", ui.Box { gap: 12.0, h: .Fill }) { mut v =>
+            if !compact {
+                v.scroll("rail", ui.Box { style: rail, w: .Fixed(170.0), h: .Fill, gap: 6.0 }) { mut v =>
+                    harbor_list(mut v, d, false)
+                }
+            }
+            v.col("desk", ui.Box { gap: 6.0, h: .Fill, w: .Fixed(w) }) { mut v =>
+                fleet_tabs(mut v, d, compact)
+                if d.finding || slot == 6 {
+                    if d.finding { v.field("query", "Name, address, site or project", log_term(d.query), ui.FieldSpec {}, find_input) }
+                    v.scroll("results", ui.Box { h: .Fill, gap: 4.0 }) { mut v => harbor_list(mut v, d, d.finding) }
+                } else {
+                    let id = d.owners[slot]
+                    let c = d.cases[slot]
+                    device_banner(mut v, id, c, compact)
+                    if c.services && !c.review.active {
+                        v.scroll("logs-$id", ui.Box { h: .Fill, gap: 6.0 }) { mut v =>
+                            logs_view(mut v, id, c.logs, c.minute, c.ports.selected, false, compact)
+                        }
+                    } else {
+                        let reserved: f32 = if c.review.active { 176.0 } else { 266.0 }
+                        stack_view(mut v, id, c, w, height - reserved - (if compact { 22.0 } else { 0.0 }))
+                    }
+                }
+            }
+        }
+        v.row("status", ui.Box { gap: 8.0 }) { mut v =>
+            label(mut v, "mode", if d.full { "Close a tab to open another device" } else { "Simulated   /   5,120 devices" }, if d.full { crimson() } else { mint() }, 12.0)
+            v.space()
+            label(mut v, "open", "${d.fleet.groups[0].count + d.fleet.groups[1].count} open   /   2 projects", muted(), 12.0)
+        }
+    }
+}

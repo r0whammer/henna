@@ -1,0 +1,93 @@
+namespace henna
+
+// Slots identify catalog entries within a device, never positions in a sort.
+// Slots 5 and 6 are background services. Slot 7 has no verified service.
+fn service_name(service: u64) -> str {
+    match service {
+        0 => "Web console"
+        1 => "Video stream"
+        2 => "Discovery"
+        3 => "Preview"
+        4 => "Telemetry"
+        5 => "Clock sync"
+        6 => "Recorder"
+        _ => "Unidentified"
+    }
+}
+
+fn binding_port(service: u64) -> u64 {
+    match service { 0 => 443, 1 => 554, 2 => 5353, 3 => 8080, 4 => 9100, 7 => 7443, _ => 0 }
+}
+
+fn service_running(id: u64, service: u64, minute: u64) -> Option<bool> {
+    if !harbor_report(id, minute) || service > 6 || (id != 0 && service != 0) { return .None }
+    .Some(match service {
+        1 => minute < 26 || minute >= 28
+        3 => minute >= 24 && minute < 29
+        4 => minute >= 28
+        _ => true
+    })
+}
+
+fn port_time(minute: u64) -> str { if minute >= 17 && minute <= 32 { "14:$minute" } else { "--" } }
+
+fn last_report_minute(id: u64) -> Option<u64> {
+    for i in 0..16u64 {
+        if harbor_report(id, 32 - i) { return .Some(32 - i) }
+    }
+    .None
+}
+
+fn port_slots(id: u64) -> Vec<u64> {
+    let slots = Vec.new<u64>()
+    if id == 0 {
+        for i in [0u64, 1, 2, 3, 4, 7] { slots.push(i) }
+    } else if id == 1 { slots.push(0) }
+    slots
+}
+
+fn binding_key(id: u64, slot: u64) -> PortKey requires binding_port(slot) != 0 {
+    let socket = LocalSocket { transport: if slot == 2 { .Udp } else { .Tcp }, port: SocketPort(binding_port(slot)) }
+    PortKey { owner: harbor_key(id), socket: socket }
+}
+
+fn port_reports(id: u64, slot: u64) -> Vec<PortRecord> {
+    let rows = Vec.new<PortRecord>()
+    if !port_slots(id).contains(slot) { return rows }
+    let key = binding_key(id, slot)
+    for m in 17..33u64 {
+        if !harbor_report(id, m) { continue }
+        if service_running(id, slot, m) is .Some(active) {
+            rows.push(PortRecord { key: key, at_ms: m * 60000, service: .Reported(slot),
+                evidence: if active { .ReportedActive } else { .ReportedStopped } })
+        } else if slot == 7 && (m == 23 || m == 27 || m == 31) {
+            rows.push(PortRecord { key: key, at_ms: m * 60000, evidence: .ObservedTraffic })
+        }
+    }
+    rows
+}
+
+@derive(Copy, Eq) struct PortSlice { state: BindingState = .Unknown, last: Option<u64> = .None }
+
+// Minute samples are exact. Earlier activity survives a gap only in the
+// historical column. Contradictory same-time evidence leaves state unknown.
+fn port_slice(rows: [PortRecord], key: PortKey, minute: u64) -> PortSlice
+    requires minute >= 17 && minute <= 32 {
+    let out = PortSlice {}
+    let seen = false
+    let until = minute * 60000
+    for row in rows {
+        if row.key != key || row.at_ms > until || row.at_ms % 60000 != 0 { continue }
+        let state = binding_state(row)
+        if row.at_ms == until {
+            if seen && state != out.state { out.state = .Unknown } else { out.state = state }
+            seen = true
+        }
+        if state == .Listening || state == .Bound || state == .TrafficOnly {
+            let at = row.at_ms / 60000
+            if out.last is .Some(previous) { if previous >= at { continue } }
+            out.last = .Some(at)
+        }
+    }
+    out
+}

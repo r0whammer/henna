@@ -10,6 +10,36 @@ fn on(mut s: State, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> {
 }
 
 fn on_desk(mut d: Desk, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> {
+    if d.harbor || msg is .Harbor(_) {
+        investigate(mut d, msg)
+        let root = ui.key("harbor")
+        let desk = root.child("workspace").child("desk")
+        let slot = focused(d.fleet)
+        if msg == .Harbor(.Find) {
+            if d.finding { cmds.focus(desk.child("query")) }
+            else { cmds.focus(root.child("bar").child("find")) }
+        }
+        if slot < 6 {
+            if msg == .Seek(.Close) && d.cases[slot].services {
+                let c = d.cases[slot]
+                let id = d.owners[slot]
+                let logs = desk.child("logs-$id")
+                if c.origin < event_count(id) {
+                    let s = service_message(id, c.origin).service
+                    let group = if c.logs.nearby.is_some() || c.logs.view == .Stream { logs }
+                        else if c.logs.view == .Roster { logs.child("entries") } else { logs.index(s) }
+                    cmds.focus(group.index(c.origin).child("message"))
+                }
+            }
+            if msg is .Harbor(.Tab(_)) { cmds.focus(desk.child("tabs").child("tab-$slot")) }
+            if msg is .Harbor(.Split(.Hide(_))) {
+                let c = d.cases[slot]
+                let l = if c.review.active { c.triple } else { c.pair }
+                cmds.focus(desk.child("split").child(pane_title(c.review.active, l.focus)))
+            }
+        } else if msg == .Harbor(.Tab(.Close)) { cmds.focus(root.child("bar").child("find")) }
+        return move cmds
+    }
     if msg is .Dock(id, action) {
         dock_action(mut d, id, action)
         return move cmds

@@ -1,6 +1,6 @@
 # Henna device workspace
 
-This is the design reference for the [Henna roadmap](../../ROADMAP.md). The screenshots show simulated data and describe planned behavior. The native Blood demo still uses its existing navigation.
+This is the design reference for the [Henna roadmap](../../ROADMAP.md). The screenshots show simulated data. The native Blood demo opens the Harbor investigation and provides separate Studio LAN navigation. The atlas and persistent project editing remain planned.
 
 Follow the [device tabs](https://github.com/r0whammer/henna/issues/28) and [pane layout](https://github.com/r0whammer/henna/issues/29) work in Phase 1. Phase 2 covers the [picker](https://github.com/r0whammer/henna/issues/30), [Ports](https://github.com/r0whammer/henna/issues/31), [Services & Logs](https://github.com/r0whammer/henna/issues/32) and [linked time](https://github.com/r0whammer/henna/issues/33).
 

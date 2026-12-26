@@ -10,8 +10,9 @@ device it assigns flow, service and event IDs, with one event sequence for
 logs and gaps. Packet IDs belong to a flow. Port rows group local sockets
 by device, transport and number. Multiple snapshots share a subject key.
 Times are milliseconds on a common timeline within a source. Service numbers
-on messages, flows and bindings refer to the enclosing device. The existing
-Studio and Harbor views still use their own fixtures.
+on messages, flows and bindings refer to the enclosing device. Harbor
+joins by source and device. The log fixture retains seconds within a
+report minute, and the port evidence stores milliseconds.
 
 Blood discovers nested files in this package. Keep the `henna` namespace
 and run commands from the folder containing `package.blood`.
@@ -32,6 +33,20 @@ helpers live in [scene_helpers.blood](tests/scene_helpers.blood).
 
 ## Investigation state
 
+The native entry point initializes [Harbor](src/state/investigation.blood).
+Its Book holds up to six working slots. Each slot resolves through
+`Desk.owners` to an immutable [inventory ID](src/data/harbor.blood).
+Only the source and local ID together identify a device. A slot belongs
+to one device until closed. Opening a different ID in a free slot starts
+with fresh selections, layout and review state. Search pages hold twelve
+results plus a lookahead. The six project entries stay independent of tabs.
+
+The [shell](src/ui/harbor.blood) composes the report controls, service
+views and [pane stack](src/ui/stack.blood). Review keeps a separate layout
+and independent references for Ports and Traffic. Closing it restores
+the report and port selection. Studio LAN keeps its original Book and
+packet records so its flows cannot be attributed to the Harbor camera.
+
 [src/state/selection.blood](src/state/selection.blood) owns State and the message reducer. Go switches workspaces without losing selection. Profile selects a device and opens Devices. Changing device, application or connection resets only selections below it. The byte offset determines the active layer. Range selects the last five or fifteen minutes independently of the investigation.
 
 [src/data/demo.blood](src/data/demo.blood) supplies six fixtures in descending combined throughput order. Rates use integer tenths of Mbps. The newest half-minute sample sums the same records the inventory displays. [src/data/flows.blood](src/data/flows.blood) assigns two application slots per device and two connection slots per application. Each demo flow ID combines the device and both slots independently of display order. Rates are divided in integer kbps with the remainder assigned to the primary slot. These IDs are local to the fixed snapshot.
@@ -42,7 +57,7 @@ helpers live in [scene_helpers.blood](tests/scene_helpers.blood).
 
 The Work and Home lists are fixed project memberships. Both reference
 Phone by the same immutable fixture ID. The two ordered groups hold only
-IDs and focus positions. New devices open on Devices until Ports ships.
+IDs and focus positions. Studio LAN opens on Devices. Harbor opens on Ports.
 Moving a tab appends it to the other group. Closing selects the neighbor
 on the right when possible, then the left, then the other group. Closing
 the last tab returns to Overview. Closed tabs discard their bookmarks.
@@ -75,12 +90,15 @@ bookmark and uses the same parent checks as tab restoration. Its read-only
 reference is independent of the time cursor. Linking joins the device's
 shared half-minute LAN history sample and unlinking freezes that sample.
 Only LAN download history varies with this cursor. The simulated flow and
-packet records are a snapshot. Harbor event review remains in #33.
+packet records are a snapshot. Harbor event review uses the separate
+[review reducer](src/state/review.blood) and device-specific rate samples.
 
 ## Camera replay
 
-Harbor is a separate demo source. The Studio LAN indices remain suspended
-while Harbor is active. Only navigation and replay controls are accepted,
+The original camera playback is a separate scenario for empty and offline
+states at 14:23 and 14:24. The investigation fixture has reports at those
+minutes. The Studio LAN indices remain suspended while playback is active.
+Only navigation and replay controls are accepted,
 and no Studio inventory or packet view is built. The compact Capture view
 puts layers directly under the scroll container. Only wide Capture uses a
 packet row, so tests check the layout appropriate to their viewport.

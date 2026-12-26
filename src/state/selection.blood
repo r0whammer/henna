@@ -4,7 +4,9 @@ namespace henna
 @derive(Copy, Eq) enum Msg {
     Go(Page), Pick(u64), Profile(u64), App(u64), Connect(u64), Packet(u64),
     Offset(u64), Nudge(i64), Range, Replay(Control), Work(TabAction), ShowTab(u64, Page),
-    Dock(u64, DockAction), Sample(u64)
+    Dock(u64, DockAction), Sample(u64),
+    Ports(PortsAction), Report(u64), Logs(LogsAction), Review(u64), Binding(u64),
+    Seek(ReviewAction), Harbor(HarborAction)
 }
 @derive(Copy, Eq, Hash) struct State {
     lists: [PacketList; 4] = [PacketList {}, PacketList {}, PacketList {}, PacketList {}],
@@ -22,6 +24,13 @@ fn first_packet(mut s: State) {
 fn update(mut s: State, msg: Msg) {
     if s.replay.active && !(msg is .Replay(_)) && !(msg is .Go(_)) { return }
     match msg {
+        .Ports(_) => {}
+        .Report(_) => {}
+        .Logs(_) => {}
+        .Review(_) => {}
+        .Binding(_) => {}
+        .Seek(_) => {}
+        .Harbor(_) => {}
         .Work(_) => {}
         .Dock(_, _) => {}
         .ShowTab(_, _) => {}

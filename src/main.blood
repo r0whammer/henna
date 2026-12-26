@@ -7,7 +7,7 @@ pub fn main() -> u8 {
         if !sh.is_open() { return 2 }
         defer sh.close()
         let scene = ui.Scene.open<Msg>(512, 1120.0, 760.0)
-        let state = Desk {}
+        let state = harbor_start()
         sh.run_with(mut scene, mut state, 16, draw_desk, on_desk)
         0
     }

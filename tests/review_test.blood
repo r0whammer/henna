@@ -1,0 +1,159 @@
+namespace henna
+
+struct ReviewModel {}
+@derive(Copy, Eq, Hash) struct ReviewVisit { r: ReviewState, valid: bool = true }
+
+fn review_edge(old: ReviewState, a: ReviewAction, r: ReviewState) -> bool {
+    if !old.active { return r == old }
+    if a == .Close { return r == ReviewState {} }
+    let event = if a == .Event(6) { 6u64 } else if a == .Event(8) { 8u64 } else { old.event }
+    if !r.active || r.owner != old.owner || r.event != event { return false }
+    for traffic in [false, true] {
+        let linked = if traffic { old.traffic_linked } else { old.ports_linked }
+        let follows = linked != (a == .Link(traffic))
+        if follows != (if traffic { r.traffic_linked } else { r.ports_linked }) { return false }
+        let expected = if traffic { old.traffic } else { old.ports }
+        if follows { expected = if event == 6 { 26 } else { 28 } }
+        else if a is .Minute(pane, m) {
+            if pane == traffic && m <= 32 { expected = m }
+        }
+        if expected != (if traffic { r.traffic } else { r.ports }) { return false }
+    }
+    true
+}
+
+impl verify.Model<ReviewVisit, ReviewAction> for ReviewModel {
+    fn init(_m: Self, mut out: Vec<ReviewVisit>) {
+        let r = ReviewState {}
+        start_review(mut r, 0, 6, 31)
+        out.push(ReviewVisit { r: r })
+    }
+    fn actions(_m: Self, _v: ReviewVisit, mut out: Vec<ReviewAction>) {
+        out.push(.Event(6))
+        out.push(.Event(8))
+        out.push(.Event(16))
+        out.push(.Close)
+        for pane in [false, true] {
+            out.push(.Link(pane))
+            for m in [26u64, 28, 31, 33] { out.push(.Minute(pane, m)) }
+        }
+    }
+    fn step(_m: Self, v: ReviewVisit, a: ReviewAction) -> Option<ReviewVisit> {
+        let r = v.r
+        change_review(mut r, 0, a)
+        .Some(ReviewVisit { r: r, valid: review_edge(v.r, a, r) })
+    }
+    fn check(_m: Self, v: ReviewVisit, mut broken: Vec<verify.FailureId>) {
+        if !v.valid { broken.push(verify.FailureId.invariant("review", .Custom("cursor moved unrelated pane"))) }
+    }
+}
+
+test "review exhausts two events with two independently linked panes" {
+    let spec = verify.spec<ReviewModel, ReviewVisit, ReviewAction>(ReviewModel {})
+    let graph = spec.explore(.{ name: "review", deadlock: true })
+    assert graph.states_len() == 33
+    assert graph.generated_edges() == 462
+}
+
+fn check_window(rows: Vec<DirectionalSample>, key: DeviceKey) -> bool {
+    let totals = directional_window(rows, key)
+    for m in 17..33u64 {
+        let expected = MinuteTotal {}
+        for row in rows {
+            if row.minute == m && row.key.device == key.device && row.key.source == key.source {
+                expected.reported = true
+                expected.up += row.up.to_u64()
+                expected.down += row.down.to_u64()
+            }
+        }
+        if totals[m - 17] != expected { return false }
+    }
+    true
+}
+
+test "generated coincident directional rates reconcile by source device and minute" {
+    verify.property(seed: 50, trials: 256) { mut t =>
+        let rows = Vec.new<DirectionalSample>()
+        for _ in 0..t.pick(48) {
+            let key = DeviceKey { source: t.pick(2), device: t.pick(2) }
+            rows.push(DirectionalSample { key: key, minute: 16 + t.pick(18),
+                down: t.pick(4294967296).to_u32(), up: t.pick(4294967296).to_u32() })
+        }
+        let ok = true
+        for source in 0..2u64 {
+            for device in 0..2u64 {
+                if !check_window(rows, DeviceKey { source: source, device: device }) { ok = false }
+            }
+        }
+        ok
+    }
+}
+
+test "directional observations distinguish empty windows isolated zero and offline gaps" {
+    let key = harbor_key(0)
+    let rows = Vec.new<DirectionalSample>()
+    for empty in directional_window(rows, key) { assert !empty.reported }
+    rows.push(DirectionalSample { key: key, minute: 22, down: 0, up: 0 })
+    let single = directional_window(rows, key)
+    assert single[5] == MinuteTotal { reported: true }
+    assert !single[4].reported && !single[6].reported
+    let samples = harbor_samples()
+    for id in 0..2u64 {
+        assert check_window(samples, harbor_key(id))
+        let totals = directional_window(samples, harbor_key(id))
+        for m in 17..33u64 {
+            assert totals[m - 17].reported == harbor_report(id, m)
+            assert totals[m - 17].down <= 8000 && totals[m - 17].up <= 8000
+        }
+    }
+    let camera_rates = directional_window(samples, key)
+    assert camera_rates[9].up < camera_rates[11].up
+    assert camera_rates[14] == MinuteTotal { reported: true, down: 1710, up: 6420 }
+    assert !camera_rates[15].reported
+}
+
+test "camera review scene links ports freezes traffic and restores originating filters" {
+    let d = harbor_start()
+    investigate(mut d, .Harbor(.Services))
+    investigate(mut d, .Logs(.Warnings))
+    investigate(mut d, .Logs(.Text(log_text("stopped"))))
+    investigate(mut d, .Ports(.Select(3)))
+    let original = d.cases[0]
+    investigate(mut d, .Review(6))
+    let w = ui.Scene.open<Msg>(512, 1120.0, 760.0)
+    let base = ui.key("harbor").child("workspace").child("desk")
+    let split = base.child("split")
+    let ports = base.child("lower").child("Ports").child("body-0").child("ports-time")
+    let traffic = base.child("Traffic").child("body-0").child("traffic-time")
+    let events = base.child("Event").child("body-0").child("related")
+    activate(mut d, mut w, ports.child("link"))
+    let r = d.cases[0].review
+    assert r.ports == 26 && r.traffic == 31
+    assert service_running(0, 1, r.ports) == .Some(false)
+    assert service_running(0, 3, r.ports) == .Some(true)
+    activate(mut d, mut w, events.child("event-8"))
+    r = d.cases[0].review
+    assert r.ports == 28 && r.traffic == 31 && service_running(0, 1, r.ports) == .Some(true)
+    w.input_with(mut d, .Resize { width: 480.0, height: 640.0 }, draw_desk, on_desk)
+    activate(mut d, mut w, split.child("Traffic"))
+    activate(mut d, mut w, traffic.child("link"))
+    assert d.cases[0].review.traffic == 28
+    activate(mut d, mut w, traffic.child("link"))
+    activate(mut d, mut w, split.child("Event"))
+    activate(mut d, mut w, events.child("event-6"))
+    r = d.cases[0].review
+    assert r.ports == 26 && r.traffic == 28
+    investigate(mut d, .Harbor(.Tab(.Open(1))))
+    investigate(mut d, .Review(6))
+    assert !d.cases[1].review.active
+    investigate(mut d, .Review(0))
+    activate(mut d, mut w, split.child("Traffic"))
+    activate(mut d, mut w, base.child("Traffic").child("body-1").child("traffic-time").child("link"))
+    assert d.cases[1].review.traffic == 22 && d.cases[0].review == r
+    activate(mut d, mut w, base.child("tabs").child("tab-0"))
+    investigate(mut d, .Ports(.Select(1)))
+    activate(mut d, mut w, split.child("exit"))
+    assert d.cases[0].logs == original.logs && d.cases[0].ports == original.ports
+    assert d.cases[0].pair == original.pair && d.cases[0].minute == original.minute
+    assert d.cases[0].services && !d.cases[0].review.active
+}

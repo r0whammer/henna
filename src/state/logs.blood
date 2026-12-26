@@ -1,0 +1,85 @@
+namespace henna
+
+@derive(Copy, Eq) enum LogView { Changes, Roster, Stream }
+@derive(Copy, Eq) enum LogScope { Follow, Pinned(u64), Device }
+
+// Msg is Copy. Keep the search term inline, truncated on a UTF-8 boundary.
+@derive(Copy, Eq) struct LogText {
+    bytes: [u8; 32] = [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
+    size: u64 = 0
+}
+
+fn log_text(value: str) -> LogText ensures { t => t.size <= 32 } {
+    let t = LogText { size: if value.len() <= 32 { value.len() } else { value.floor_char_boundary(32) } }
+    for i in 0..t.size { t.bytes[i] = value.byte(i) }
+    t
+}
+
+fn log_term(t: LogText) -> str {
+    if t.size > 32 { return "" }
+    std.text.from_utf8_slice(t.bytes[0..t.size]) catch { _ => "" }
+}
+
+@derive(Copy, Eq) struct LogsState {
+    view: LogView = .Changes, scope: LogScope = .Follow, service: u64 = 0,
+    expanded: [bool; 7] = [false, true, false, false, false, false, false],
+    warnings: bool = false, other: bool = false, minute: Option<u64> = .None,
+    term: LogText = LogText {}, nearby: Option<u64> = .None
+}
+
+@derive(Copy, Eq) enum LogsAction {
+    View(LogView), Scope(LogScope), Service(u64), Expand(u64), Warnings, Other,
+    Minute(u64), Text(LogText), Clear, Nearby(u64), Return
+}
+
+fn change_logs(mut l: LogsState, a: LogsAction) {
+    match a {
+        .View(view) => { l.view = view; l.nearby = .None }
+        .Scope(scope) => {
+            if scope is .Pinned(s) { if s >= 7 { return } }
+            l.scope = scope
+        }
+        .Service(s) => {
+            if s < 7 { l.service = s; l.view = .Roster; l.nearby = .None }
+        }
+        .Expand(s) => { if s < 7 { l.expanded[s] = !l.expanded[s] } }
+        .Warnings => l.warnings = !l.warnings
+        .Other => l.other = !l.other
+        .Minute(m) => {
+            if m >= 17 && m <= 32 {
+                if l.minute == .Some(m) { l.minute = .None } else { l.minute = .Some(m) }
+            }
+        }
+        .Text(t) => { if t.size <= 32 { l.term = t } }
+        .Clear => { l.term = LogText {}; l.minute = .None; l.warnings = false }
+        .Nearby(i) => l.nearby = .Some(i)
+        .Return => l.nearby = .None
+    }
+}
+
+fn companion_scope(l: LogsState, selected: u64) -> Option<u64> {
+    match l.scope { .Follow => .Some(selected), .Pinned(s) => .Some(s), .Device => .None }
+}
+
+// Inclusive report cutoff always applies. Nearby context temporarily bypasses
+// service and stream filters. The stable anchor and query remain independent.
+fn log_rows(id: u64, cutoff: u64, scope: Option<u64>, l: LogsState) -> Vec<u64>
+    ensures { rows => rows.len() <= event_count(id) } {
+    let rows = Vec.new<u64>()
+    let term = log_term(l.term)
+    for i in 0..event_count(id) {
+        let m = service_message(id, i)
+        if m.minute > cutoff { continue }
+        if l.nearby is .Some(anchor) {
+            if anchor >= event_count(id) || event_minute(id, anchor) > cutoff { continue }
+            if i + 2 >= anchor && i <= anchor + 2 { rows.push(i) }
+            continue
+        }
+        if scope is .Some(s) { if m.service != s { continue } }
+        if l.warnings && !m.warning { continue }
+        if l.minute is .Some(t) { if t != m.minute { continue } }
+        if term != "" && !m.text.contains(term) && !service_name(m.service).contains(term) { continue }
+        rows.push(i)
+    }
+    rows
+}

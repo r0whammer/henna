@@ -1,0 +1,148 @@
+namespace henna
+
+fn report_button(mut v: ui.View<Msg>, key: str, title: str, msg: Msg, active: bool) {
+    let style = v.style(ui.Style { bg: .Some(if active { slate() } else { graphite() }),
+        hover_bg: .Some(slate()), pressed_border: .Some(cyan()), border_w: 1.0,
+        border: .Some(if active { cyan() } else { graphite() }), radius: 4.0, pad: ui.Insets.xy(6.0, 4.0) })
+    v.row(key, ui.Box { style: style, w: .Hug }) { mut v =>
+        v.on_click(msg)
+        label(mut v, "title", title, if active { cyan() } else { snow() }, 12.0)
+    }
+}
+
+fn report_controls(mut v: ui.View<Msg>, id: u64, minute: u64, compact: bool) {
+    v.col("reports", ui.Box { gap: 3.0 }) { mut v =>
+        v.row("time", ui.Box { gap: 5.0, align: .Center }) { mut v =>
+            if minute > 17 { report_button(mut v, "back", "<", .Report(minute - 1), false) }
+            else { label(mut v, "first", "Start", muted(), 12.0) }
+            label(mut v, "chosen", port_time(minute), cyan(), 14.0)
+            if minute < 32 { report_button(mut v, "forward", ">", .Report(minute + 1), false) }
+            else { label(mut v, "end", "End", muted(), 12.0) }
+            if !harbor_report(id, minute) { label(mut v, "gap", "No report", crimson(), 12.0) }
+            v.space()
+            if last_report_minute(id) is .Some(latest) {
+                label(mut v, "last", "Last ${port_time(latest)}", muted(), 12.0)
+                report_button(mut v, "latest", "Latest", .Report(latest), false)
+            }
+        }
+        v.row("minutes", ui.Box { gap: if compact { 1.0 } else { 3.0 } }) { mut v =>
+            for m in 17..33u64 {
+                let active = minute == m
+                let style = v.style(ui.Style { bg: .Some(if active { slate() } else { graphite() }),
+                    hover_bg: .Some(slate()), radius: 3.0, pad: ui.Insets.xy(0.0, 4.0) })
+                v.row_ix(m, ui.Box { style: style, w: .Fill, justify: .Center }) { mut v =>
+                    v.on_click(.Report(m))
+                    label(mut v, "minute", "$m", if active { cyan() } else if harbor_report(id, m) { snow() } else { muted() }, 12.0)
+                }
+            }
+        }
+    }
+}
+
+fn port_ink(state: BindingState) -> ui.Color {
+    match state { .Listening => mint(), .Bound => mint(), .Stopped => crimson(), .TrafficOnly => violet(), .Unknown => muted() }
+}
+
+fn port_history(mut v: ui.View<Msg>, rows: [PortRecord], key: PortKey, minute: u64, compact: bool) {
+    let dx: f32 = if compact { 7.0 } else { 10.0 }
+    let owner = match harbor_slot(key.owner) { .Some(id) => id, .None => return }
+    v.canvas("history", ui.Size { w: dx * 16.0, h: 18.0 }) { mut c, _time =>
+        for m in 17..33u64 {
+            let state = port_slice(rows, key, m).state
+            let x = (m - 17).to_f32() * dx + dx / 2.0
+            if !harbor_report(owner, m) {
+                c.line(point(x - 2.0, 11.0), point(x + 2.0, 5.0), ui.canvas.StrokeStyle { ink: muted(), width: 1.0 })
+            } else {
+                let offset: f32 = if state == .Unknown { 1.0 } else { 4.0 }
+                c.line(point(x, 8.0 - offset), point(x, 8.0 + offset),
+                    ui.canvas.StrokeStyle { ink: port_ink(state), width: dx - 2.0 })
+            }
+            if m == minute {
+                c.line(point(x - dx / 2.0, 16.0), point(x + dx / 2.0, 16.0),
+                    ui.canvas.StrokeStyle { ink: cyan(), width: 2.0 })
+            }
+        }
+    }
+}
+
+fn port_row(mut v: ui.View<Msg>, id: u64, slot: u64, minute: u64, selected: bool, compact: bool) {
+    let rows = port_reports(id, slot)
+    let key = binding_key(id, slot)
+    let row = port_slice(rows, key, minute)
+    let last = match row.last { .None => "--", .Some(m) => port_time(m) }
+    let transport = if key.socket.transport == .Udp { "UDP" } else { "TCP" }
+    let state = match row.state {
+        .Listening => "Listening", .Bound => "Bound", .Stopped => "Stopped", .TrafficOnly => "Traffic only",
+        .Unknown => if slot == 7 && harbor_report(id, minute) { "Unverified" } else { "Unknown" }
+    }
+    let style = v.style(ui.Style { bg: .Some(if selected { slate() } else { graphite() }),
+        hover_bg: .Some(ui.Color.srgb(28, 34, 45, 1.0)), radius: 5.0, pad: ui.Insets.xy(8.0, 5.0) })
+    v.col_ix(slot, ui.Box { style: style, gap: 2.0 }) { mut v =>
+        v.on_click(.Ports(.Select(slot)))
+        v.row("details", ui.Box { align: .Center, gap: 6.0 }) { mut v =>
+            v.col("socket", ui.Box { w: .Fixed(if compact { 72.0 } else { 124.0 }) }) { mut v =>
+                label(mut v, "number", "$transport ${binding_port(slot)}", if selected { cyan() } else { snow() }, 13.0)
+            }
+            v.col("service", ui.Box { w: .Fixed(if compact { 96.0 } else { 140.0 }) }) { mut v => label(mut v, "name", service_name(slot), snow(), 13.0) }
+            label(mut v, "state", state, port_ink(row.state), 12.0)
+            v.space()
+            if !compact {
+                v.col("activity", ui.Box { w: .Fixed(100.0) }) { mut v => label(mut v, "last", last, muted(), 12.0) }
+                port_history(mut v, rows, key, minute, false)
+            }
+        }
+        if compact {
+            v.row("trend", ui.Box { align: .Center }) { mut v =>
+                label(mut v, "last", "Last $last", muted(), 12.0)
+                v.space()
+                port_history(mut v, rows, key, minute, true)
+            }
+        }
+    }
+}
+
+fn port_sort(mut v: ui.View<Msg>, p: PortsState, column: PortsSort, name: str, width: f32) {
+    let suffix = if column != p.by { "" } else if p.descending { " v" } else { " ^" }
+    let style = v.style(ui.Style { hover_bg: .Some(slate()), radius: 4.0, pad: ui.Insets.xy(6.0, 4.0) })
+    v.row(name, ui.Box { w: if width > 0.0 { .Fixed(width) } else { .Hug }, style: style }) { mut v =>
+        v.on_click(.Ports(.Sort(column)))
+        label(mut v, "label", "$name$suffix", if column == p.by { cyan() } else { muted() }, 12.0)
+    }
+}
+
+fn ports_view(mut v: ui.View<Msg>, id: u64, p: PortsState, minute: u64, compact: bool) {
+    if minute < 17 || minute > 32 { return }
+    let slots = sorted_ports(id, p, minute)
+    if slots.is_empty() { label(mut v, "empty", "No local ports reported", muted(), 13.0); return }
+    let active = 0u64
+    for slot in slots { if service_running(id, slot, minute) == .Some(true) { active += 1 } }
+    let count = if harbor_report(id, minute) { "$active" } else { "?" }
+    v.col("ports", ui.Box { gap: 3.0 }) { mut v =>
+        v.row("order", ui.Box { gap: 4.0, align: .Center, pad: ui.Insets.xy(2.0, 0.0) }) { mut v =>
+            port_sort(mut v, p, .Number, "Port", if compact { 0.0 } else { 126.0 })
+            port_sort(mut v, p, .Name, "Service", if compact { 0.0 } else { 148.0 })
+            if !compact { label(mut v, "state", "State", muted(), 12.0); v.space() }
+            port_sort(mut v, p, .Activity, "Last active", if compact { 0.0 } else { 102.0 })
+            if compact {
+                v.space()
+                label(mut v, "count", "$count/${slots.len()} active", muted(), 12.0)
+            } else {
+                v.row("history", ui.Box { w: .Fixed(172.0), align: .Center }) { mut v =>
+                    label(mut v, "span", "15 min", muted(), 12.0)
+                    v.space()
+                    label(mut v, "count", "$count/${slots.len()} active", muted(), 12.0)
+                }
+            }
+        }
+        for slot in slots { port_row(mut v, id, slot, minute, slot == p.selected, compact) }
+        v.row("legend", ui.Box { gap: 6.0 }) { mut v =>
+            label(mut v, "active", "Active", mint(), 11.0)
+            label(mut v, "stopped", "Stopped", crimson(), 11.0)
+            label(mut v, "traffic", "Traffic only", violet(), 11.0)
+            label(mut v, "unknown", "- Unverified", muted(), 11.0)
+            label(mut v, "gap", "/ No report", muted(), 11.0)
+            v.space()
+            label(mut v, "range", if compact { "15 min" } else { "14:17 - 14:32" }, muted(), 11.0)
+        }
+    }
+}

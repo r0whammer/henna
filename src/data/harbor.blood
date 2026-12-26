@@ -1,0 +1,59 @@
+namespace henna
+
+// Even and odd slots belong to different sources with overlapping local IDs.
+fn harbor_key(id: u64) -> DeviceKey {
+    DeviceKey { source: id % 2 + 1, device: id / 2 }
+}
+
+fn harbor_slot(key: DeviceKey) -> Option<u64> {
+    if key.source < 1 || key.source > 2 || key.device >= 2560 { return .None }
+    .Some(key.device * 2 + (key.source - 1))
+}
+
+fn harbor_report(id: u64, minute: u64) -> bool {
+    minute >= 22 && ((id == 0 && minute <= 31) || (id == 1 && minute <= 32))
+}
+
+@derive(Copy, Eq) enum Availability { Online, Offline, Unreported }
+struct HarborDevice {
+    key: DeviceKey, name: str, role: str, site: str, address: str,
+    project: str, status: Availability, attachment: Option<SwitchPort>
+}
+
+fn harbor_device(id: u64) -> HarborDevice requires id < 5120 {
+    let name = match id {
+        0 => "HB-CAM-017", 1 => "HB-CAM-024", 2 => "HB-SRV-009",
+        3 => "HB-LT-016", 4 => "Door camera", 5 => "Door camera",
+        _ => "Sensor $id"
+    }
+    let site = if id < 5 { "Harbor" } else {
+        match id % 4 { 0 => "Harbor", 1 => "North HQ", 2 => "Depot", _ => "Midtown" }
+    }
+    let network = if id < 5 { 3u64 } else { 4 + id / 250 }
+    HarborDevice {
+        key: harbor_key(id), name: name, site: site,
+        role: match id { 2 => "Server", 3 => "Laptop", _ => if id < 6 { "Camera" } else { "Sensor" } },
+        address: if id == 0 { "10.3.1.153" } else { "10.$network.0.${1 + id % 250}" },
+        project: if id < 3 { "Pier outage" } else if id < 6 { "Site checks" } else { "" },
+        status: if id == 0 { .Offline } else if id == 1 { .Online } else { .Unreported },
+        attachment: if id == 0 { .Some(SwitchPort { switch_id: 6, interface_id: 25 }) }
+            else if id % 6 == 5 { .None } else { .Some(SwitchPort { switch_id: 1 + id / 48, interface_id: 1 + id % 48 }) }
+    }
+}
+
+// One extra match tells the picker whether a subsequent page exists.
+fn harbor_hits(query: str, skip: u64) -> Vec<u64> ensures { rows => rows.len() <= 13 } {
+    let rows = Vec.new<u64>()
+    let seen = 0u64
+    for i in 0..5120u64 {
+        if query != "" {
+            let row = harbor_device(i)
+            if !row.name.contains(query) && !row.address.contains(query) &&
+                !row.site.contains(query) && !row.project.contains(query) { continue }
+        }
+        if seen >= skip { rows.push(i) }
+        if rows.len() == 13 { break }
+        seen += 1
+    }
+    rows
+}

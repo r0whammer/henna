@@ -1,0 +1,76 @@
+namespace henna
+
+fn pane_title(review: bool, i: u64) -> str {
+    if review { match i { 0 => "Event", 1 => "Ports", _ => "Traffic" } }
+    else if i == 0 { "Ports" } else { "Companion" }
+}
+
+fn stack_pane(mut v: ui.View<Msg>, id: u64, c: DeviceCase, l: StackLayout, i: u64, w: f32, h: f32) {
+    let r = c.review
+    let title = pane_title(r.active, i)
+    let compact = w < 690.0
+    let bg = v.style(ui.Style { bg: .Some(graphite()), radius: 6.0, pad: ui.Insets.xy(8.0, 4.0) })
+    v.col(title, ui.Box { style: bg, w: .Fixed(w), h: .Fixed(h), gap: 3.0 }) { mut v =>
+        v.row("tools", ui.Box { align: .Center, gap: 4.0 }) { mut v =>
+            label(mut v, "title", title, cyan(), 13.0)
+            v.space()
+            report_button(mut v, "max", if l.maximized { "Restore" } else { "Maximize" }, .Harbor(.Split(.Max(i))), false)
+            if l.open[0] && l.open[1] || r.active && l.open[2] && (l.open[0] || l.open[1]) {
+                report_button(mut v, "hide", "Hide", .Harbor(.Split(.Hide(i))), false)
+            }
+        }
+        v.scroll("body-$id", ui.Box { h: .Fill, gap: 4.0 }) { mut v =>
+            if r.active {
+                if i == 0 { event_view(mut v, id, r, compact) }
+                else {
+                    link_controls(mut v, r, i == 2)
+                    if i == 1 { ports_view(mut v, id, c.ports, r.ports, compact) }
+                    else { directional_view(mut v, id, r.traffic, w - 20.0) }
+                }
+            } else if i == 0 { ports_view(mut v, id, c.ports, c.minute, compact) }
+            else { logs_view(mut v, id, c.logs, c.minute, c.ports.selected, true, compact) }
+        }
+    }
+}
+
+fn stack_view(mut v: ui.View<Msg>, id: u64, c: DeviceCase, w: f32, h: f32) {
+    let review = c.review.active
+    let l = if review { c.triple } else { c.pair }
+    let count = if review { 3u64 } else { 2u64 }
+    let single = l.maximized || w < 780.0 || h < 330.0
+    let visible = Vec.new<u64>()
+    for j in 0..count {
+        let i = l.order[j]
+        if l.open[i] { visible.push(i) }
+    }
+    v.row("split", ui.Box { gap: 4.0, align: .Center }) { mut v =>
+        for j in 0..count {
+            let i = l.order[j]
+            let title = pane_title(review, i)
+            report_button(mut v, title, if l.open[i] { title } else { "+ $title" }, .Harbor(.Split(.Show(i))), l.focus == i)
+        }
+        v.space()
+        if review { report_button(mut v, "exit", "Exit review", .Seek(.Close), false) }
+        if !single && visible.len() > 1 {
+            if review { report_button(mut v, "rotate", "Rotate", .Harbor(.Split(.Rotate)), false) }
+            report_button(mut v, "swap", "Swap", .Harbor(.Split(.Swap)), false)
+            report_button(mut v, "less", "Height -", .Harbor(.Split(.Height(false))), false)
+            report_button(mut v, "more", "+", .Harbor(.Split(.Height(true))), false)
+            if visible.len() == 3 {
+                report_button(mut v, "narrow", "Width -", .Harbor(.Split(.Width(false))), false)
+                report_button(mut v, "wide", "+", .Harbor(.Split(.Width(true))), false)
+            }
+        }
+    }
+    if single || visible.len() == 1 { stack_pane(mut v, id, c, l, l.focus, w, h); return }
+    let top = (h - 6.0) * l.height.to_f32() / 10.0
+    let bottom = h - 6.0 - top
+    stack_pane(mut v, id, c, l, visible[0], w, top)
+    if visible.len() == 2 { stack_pane(mut v, id, c, l, visible[1], w, bottom); return }
+    let proposed = (w - 6.0) * l.width.to_f32() / 10.0
+    let left: f32 = if proposed < 365.0 { 365.0 } else if proposed > w - 371.0 { w - 371.0 } else { proposed }
+    v.row("lower", ui.Box { gap: 6.0 }) { mut v =>
+        stack_pane(mut v, id, c, l, visible[1], left, bottom)
+        stack_pane(mut v, id, c, l, visible[2], w - 6.0 - left, bottom)
+    }
+}

@@ -1,0 +1,167 @@
+namespace henna
+
+test "Harbor inventories have unique keys and missing reports do not borrow from peers" {
+    for size in [6u64, 5120] {
+        let keys = Set.new<DeviceKey>()
+        for i in 0..size {
+            let row = harbor_device(i)
+            assert harbor_slot(row.key) == .Some(i)
+            assert !keys.contains(row.key)
+            let _ = keys.insert(row.key)
+        }
+        assert keys.len() == size
+    }
+    assert harbor_slot(DeviceKey { source: 3, device: 0 }) == .None
+    assert harbor_slot(DeviceKey { source: 1, device: 2560 }) == .None
+    assert harbor_device(4).name == harbor_device(5).name
+    assert harbor_device(5).attachment == .None
+    assert harbor_report(1, 32) && !harbor_report(0, 32)
+}
+
+test "generated Harbor source joins agree with reordered sparse scans" {
+    verify.property(seed: 44, trials: 256) { mut t =>
+        let owner = harbor_key(t.pick(6))
+        let wanted = t.pick(17)
+        let expected: Option<u64> = .None
+        let actual: Option<u64> = .None
+        let reverse = t.bool()
+        for j in 0..6u64 {
+            let id = if reverse { 5 - j } else { j }
+            if t.bool() || wanted >= event_count(id) { continue }
+            let row = service_message(id, wanted)
+            if row.key.owner == owner { expected = .Some(row.minute) }
+            if harbor_slot(owner) == .Some(id) { actual = .Some(event_minute(id, wanted)) }
+        }
+        actual == expected
+    }
+}
+
+struct StackModel { count: u64 }
+impl verify.Model<StackLayout, SplitAction> for StackModel {
+    fn init(_m: Self, mut out: Vec<StackLayout>) { out.push(StackLayout {}) }
+    fn actions(m: Self, _l: StackLayout, mut out: Vec<SplitAction>) {
+        out.push(.Swap)
+        out.push(.Rotate)
+        for grow in [true,false] { out.push(.Height(grow)); out.push(.Width(grow)) }
+        for i in 0..m.count { out.push(.Show(i)); out.push(.Hide(i)); out.push(.Max(i)) }
+    }
+    fn step(m: Self, l: StackLayout, a: SplitAction) -> Option<StackLayout> {
+        let next = l
+        split_action(mut next, a, m.count)
+        .Some(next)
+    }
+    fn check(m: Self, l: StackLayout, mut broken: Vec<verify.FailureId>) {
+        let ok = l.height >= 3 && l.height <= 7 && l.width >= 3 && l.width <= 7 && l.focus < m.count && l.open[l.focus]
+        for i in 0..m.count {
+            let occurrences = 0u64
+            for j in 0..m.count { if l.order[j] == i { occurrences += 1 } }
+            let next = l
+            split_action(mut next, .Show(i), m.count)
+            if occurrences != 1 || !next.open[i] || next.focus != i || next.maximized { ok = false }
+        }
+        if !ok { broken.push(verify.FailureId.invariant("stack", .Custom("unreachable tool or invalid placement"))) }
+    }
+}
+
+test "Harbor companion and review layouts close under every split action" {
+    for n in [2u64, 3] {
+        let spec = verify.spec<StackModel, StackLayout, SplitAction>(StackModel { count: n })
+        let graph = spec.explore(.{ name: "stack", deadlock: true })
+        let expected = if n == 2 { 80u64 } else { 3600u64 }
+        assert graph.states_len() == expected
+        assert graph.generated_edges() == expected * (6 + 3 * n)
+    }
+}
+
+test "Harbor native review returns to filters and a separate report per tab" {
+    let d = harbor_start()
+    let w = ui.Scene.open<Msg>(512, 1120.0, 760.0)
+    let root = ui.key("harbor")
+    let desk = root.child("workspace").child("desk")
+    let tabs_key = desk.child("tabs")
+    assert !d.finding && focused(d.fleet) == 0
+    activate(mut d, mut w, desk.child("reports").child("minutes").index(29))
+    activate(mut d, mut w, desk.child("tools").child("logs"))
+    let logs = desk.child("logs-0")
+    activate(mut d, mut w, logs.child("filters").child("warnings"))
+    let before = d.cases[0]
+    activate(mut d, mut w, logs.index(1).index(6).child("message"))
+    assert d.cases[0].review.active && d.cases[0].review.traffic == 29
+    activate(mut d, mut w, desk.child("lower").child("Ports").child("body-0").child("ports-time").child("link"))
+    assert d.cases[0].review.ports == 26
+    activate(mut d, mut w, desk.child("split").child("rotate"))
+    activate(mut d, mut w, tabs_key.child("move"))
+    activate(mut d, mut w, root.child("workspace").child("rail").index(1))
+    assert focused(d.fleet) == 1 && d.cases[1].minute == 32 && !d.cases[1].review.active
+    activate(mut d, mut w, tabs_key.child("move"))
+    activate(mut d, mut w, tabs_key.child("tab-0"))
+    assert d.cases[0].review.ports == 26 && d.cases[0].review.traffic == 29
+    w.input_with(mut d, .Resize { width: 480.0, height: 640.0 }, draw_desk, on_desk)
+    activate(mut d, mut w, desk.child("split").child("Traffic"))
+    activate(mut d, mut w, desk.child("Traffic").child("tools").child("max"))
+    activate(mut d, mut w, desk.child("Traffic").child("tools").child("max"))
+    activate(mut d, mut w, desk.child("split").child("exit"))
+    let sh = ui.FakeShell {}
+    let _ = w.step_with(d, mut sh, ui.OutlineText {}, draw_desk)
+    assert w.focused() == logs.index(1).index(6).child("message")
+    assert d.cases[0].logs == before.logs && d.cases[0].services && d.cases[0].minute == 29
+    activate(mut d, mut w, root.child("bar").child("find"))
+    activate(mut d, mut w, root.child("bar").child("find"))
+    assert !d.finding && d.cases[0].logs == before.logs
+    activate(mut d, mut w, root.child("bar").child("reset"))
+    assert d.fleet == harbor_start().fleet && d.cases == harbor_start().cases
+}
+
+test "Harbor native keyboard retains a reachable pane after moving and hiding" {
+    let d = harbor_start()
+    let w = ui.Scene.open<Msg>(512, 1120.0, 760.0)
+    let sh = ui.FakeShell {}
+    let desk = ui.key("harbor").child("workspace").child("desk")
+    let split = desk.child("split")
+    for key in [split.child("swap"), desk.child("Companion").child("tools").child("hide")] {
+        let _ = w.step_with(d, mut sh, ui.OutlineText {}, draw_desk)
+        for _ in 0..120u64 {
+            if w.focused() == key { break }
+            w.input_with(mut d, .Key { key: .Tab }, draw_desk, on_desk)
+        }
+        assert w.focused() == key && w.focus_visible()
+        w.input_with(mut d, .Key { key: .Enter }, draw_desk, on_desk)
+    }
+    let _ = w.step_with(d, mut sh, ui.OutlineText {}, draw_desk)
+    assert d.cases[0].pair.order[0] == 1 && !d.cases[0].pair.open[1]
+    assert w.focused() == split.child("Ports")
+    activate(mut d, mut w, split.child("Companion"))
+    assert d.cases[0].pair.open[1]
+}
+
+test "Harbor full inventory pages and reused working slots isolate device history" {
+    let d = harbor_start()
+    investigate(mut d, .Logs(.Scope(.Pinned(6))))
+    investigate(mut d, .Review(6))
+    let before = d.cases[0]
+    investigate(mut d, .Harbor(.Find))
+    investigate(mut d, .Harbor(.More(true)))
+    assert d.skip == 12
+    investigate(mut d, .Harbor(.Query(log_text("Sensor 5119"))))
+    let hits = harbor_hits(log_term(d.query), d.skip)
+    assert d.matches == hits
+    assert d.skip == 0 && hits.len() == 1 && hits[0] == 5119
+    assert harbor_hits("Site checks", 0).len() == 3
+    assert harbor_hits("10.3.1.153", 0).len() == 1
+    assert harbor_hits("not-a-device", 0).is_empty()
+    investigate(mut d, .Harbor(.Tab(.Open(5119))))
+    assert d.owners[focused(d.fleet)] == 5119 && event_count(5119) == 0
+    investigate(mut d, .Review(0))
+    assert !d.cases[focused(d.fleet)].review.active
+    for id in 1..5u64 { investigate(mut d, .Harbor(.Tab(.Open(id)))) }
+    let book = d.fleet
+    investigate(mut d, .Harbor(.Tab(.Open(5))))
+    assert d.full && d.fleet == book
+    investigate(mut d, .Harbor(.Tab(.Open(0))))
+    assert d.cases[focused(d.fleet)] == before
+    investigate(mut d, .Harbor(.Tab(.Close)))
+    investigate(mut d, .Harbor(.Tab(.Open(5))))
+    assert d.owners[focused(d.fleet)] == 5 && d.cases[focused(d.fleet)] == new_case(5)
+    investigate(mut d, .Harbor(.Tab(.Open(5120))))
+    assert d.owners[focused(d.fleet)] == 5
+}

@@ -1,0 +1,48 @@
+namespace henna
+
+fn review_minute(m: u64) -> bool { m >= 17 && m <= 32 }
+
+// Each row contributes one disjoint part of a device report, in kbps.
+// A reported zero is meaningful, unlike a minute with no observations.
+@derive(Copy, Eq) struct DirectionalSample {
+    key: DeviceKey, minute: u64, down: u32, up: u32
+}
+
+@derive(Copy, Eq) struct MinuteTotal {
+    reported: bool = false, down: u64 = 0, up: u64 = 0
+}
+
+fn directional_window(rows: Vec<DirectionalSample>, key: DeviceKey) -> Vec<MinuteTotal>
+    requires rows.len() <= 4294967295
+    ensures { totals => totals.len() == 16 } {
+    let totals = Vec.new<MinuteTotal>()
+    for _ in 17..33u64 { totals.push(MinuteTotal {}) }
+    for row in rows {
+        if row.key != key || !review_minute(row.minute) { continue }
+        let i = row.minute - 17
+        totals[i].reported = true
+        totals[i].down += row.down.to_u64()
+        totals[i].up += row.up.to_u64()
+    }
+    totals
+}
+
+fn harbor_samples() -> Vec<DirectionalSample> {
+    let rows = Vec.new<DirectionalSample>()
+    for id in 0..2u64 {
+        let key = harbor_key(id)
+        let end = if id == 0 { 32u64 } else { 33u64 }
+        for m in 22..end {
+            if !harbor_report(id, m) { continue }
+            // Management and payload traffic. The stream outage does not
+            // silence other applications or erase the device report.
+            rows.push(DirectionalSample { key: key, minute: m, down: 80, up: 40 })
+            let camera_down = [1720u64, 1120, 1080, 950, 1250, 1190, 1770, 1210, 910, 1630]
+            let camera_up = [2660u64, 2190, 2410, 2330, 2200, 1980, 4910, 5220, 5810, 6380]
+            let down = if id == 0 { camera_down[m - 22] } else { 900 + (m * 173 + 337) % 800 }
+            let up = if id == 0 { camera_up[m - 22] } else { 200 + m * 9 }
+            rows.push(DirectionalSample { key: key, minute: m, down: down.to_u32(), up: up.to_u32() })
+        }
+    }
+    rows
+}
