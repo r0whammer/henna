@@ -77,13 +77,33 @@ fn restore(id: u64, mark: Bookmark) -> State requires id < 6 {
     if s.selected != id || s.app >= 2 { return State { selected: id, page: .Devices } }
     if s.flow >= 2 || connection(id, s.app, s.flow).id != mark.flow_id {
         s.flow = 0
-        s.packet = 0
-        s.offset = 0
-    } else if s.packet >= packet_count() || packet_id(connection(id, s.app, s.flow), s.packet) != mark.sample_id {
-        s.packet = 0
-        s.offset = 0
+        first_packet(mut s)
+    } else if !contains_packet(packets(s), s.packet) || packet_id(connection(id, s.app, s.flow), s.packet) != mark.sample_id {
+        first_packet(mut s)
     } else if s.offset >= 80 { s.offset = 0 }
     s
+}
+
+// Retire missing identities immediately, even if another refresh precedes focus.
+fn refresh_mark(mut mark: Bookmark, id: u64, index: u64, list: PacketList) {
+    if mark.sample_id == 0 { return }
+    mark.state.lists[index] = list
+    let next = restore(id, mark)
+    mark = bookmark(next)
+}
+
+// Inject a new fixture snapshot for an open tab, including suspended tools.
+fn refresh_packets(mut d: Desk, id: u64, app: u64, flow: u64, list: PacketList) {
+    if id >= device_count() || app >= 2 || flow >= 2 || !valid_packets(list) || d.current.replay.active { return }
+    let index = app * 2 + flow
+    if focused(d.book) == id {
+        d.current.lists[index] = list
+        if !contains_packet(packets(d.current), d.current.packet) { first_packet(mut d.current) }
+    } else if d.saved[id].sample_id == 0 { return }
+    refresh_mark(mut d.saved[id], id, index, list)
+    for i in 0..2u64 {
+        refresh_mark(mut d.docks[id].tools[i].subject, id, index, list)
+    }
 }
 
 fn work(mut d: Desk, a: TabAction) {

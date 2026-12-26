@@ -11,7 +11,7 @@ fn respects_selection(before: State, msg: Msg, after: State) -> bool {
     let packet_changed = flow_changed || after.packet != before.packet
     if packet_changed && after.offset != 0 { return false }
     if !packet_changed && !(msg is .Offset(_)) && !(msg is .Nudge(_)) && before.offset != after.offset { return false }
-    if !flow_changed && !(msg is .Packet(_)) && before.packet != after.packet { return false }
+    if !flow_changed && !(msg is .Packet(_)) && !(msg is .Sample(_)) && before.packet != after.packet { return false }
     if (before.short != after.short) != (msg == .Range) { return false }
     match msg {
         .Work(_) => false // Exercised by the workspace model.
@@ -29,6 +29,11 @@ fn respects_selection(before: State, msg: Msg, after: State) -> bool {
         .Connect(i) => if i >= 2 { before == after } else {
             before.page == after.page && !parent_changed && after.flow == i &&
                 (before.flow != i || before.packet == after.packet)
+        }
+        .Sample(id) => {
+            let base = 1482 + (before.selected * 4 + before.app * 2 + before.flow) * 3
+            if id < base || id >= base + 3 { before == after }
+            else { before.page == after.page && !flow_changed && after.packet == id - base }
         }
         .Packet(i) => if i >= packet_count() { before == after } else {
             before.page == after.page && !flow_changed && after.packet == i &&
@@ -61,7 +66,7 @@ impl verify.Model<Arrival, Msg> for Investigation {
     fn init(_m: Self, mut out: Vec<Arrival>) {
         out.push(Arrival { state: State {}, valid: true })
     }
-    fn actions(_m: Self, _s: Arrival, mut out: Vec<Msg>) {
+    fn actions(_m: Self, at: Arrival, mut out: Vec<Msg>) {
         out.push(.Range)
         out.push(.Go(.Overview))
         out.push(.Go(.Devices))
@@ -71,6 +76,9 @@ impl verify.Model<Arrival, Msg> for Investigation {
         for i in 0..7u64 { out.push(.Pick(i)); out.push(.Profile(i)) }
         for i in 0..3u64 { out.push(.App(i)); out.push(.Connect(i)) }
         for i in 0..4u64 { out.push(.Packet(i)) }
+        let s = at.state
+        let base = packet_id(connection(s.selected, s.app, s.flow), 0)
+        for i in 0..4u64 { out.push(.Sample(base + i)) }
         for i in 0..81u64 { out.push(.Offset(i)) }
         out.push(.Nudge(-8))
         out.push(.Nudge(-1))
@@ -93,7 +101,43 @@ test "all demo investigation transitions" {
     let graph = spec.explore(.{ name: "investigation", deadlock: true })
     let states = 4u64 * 6 * 2 * 2 * 3 * 80 * 2
     assert graph.states_len() == states
-    assert graph.generated_edges() == states * 114
+    assert graph.generated_edges() == states * 118
+}
+
+test "packet refresh across every ordered nonempty subset and saved byte" {
+    let cases = 0u64
+    for a in 0..3u64 {
+        for b in 0..3u64 {
+            if a == b { continue }
+            let c = 3 - a - b
+            for n in 1..4u64 {
+                if n == 1 && b > c { continue }
+                let list = PacketList { keys: [a.to_u8(), b.to_u8(), c.to_u8()], count: n.to_u8() }
+                for id in 0..6u64 {
+                    for app in 0..2u64 {
+                        for flow in 0..2u64 {
+                            for key in 0..3u64 {
+                                for byte in 0..80u64 {
+                                    let s = State { selected: id, app: app, flow: flow, packet: key, offset: byte }
+                                    let mark = bookmark(s)
+                                    mark.state.lists[app * 2 + flow] = list
+                                    let next = restore(id, mark)
+                                    let kept = key == a || (n >= 2 && key == b) || n == 3
+                                    assert next.packet == (if kept { key } else { a })
+                                    assert next.offset == (if kept { byte } else { 0u64 })
+                                    let before = next
+                                    update(mut next, .Sample(mark.sample_id))
+                                    assert next == before
+                                    cases += 1
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    assert cases == 86400
 }
 
 test "selection survives generated message sequences" {

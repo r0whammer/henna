@@ -143,6 +143,35 @@ native runtime and verify remain trusted. Neither the checked contract
 nor the samples prove behavior outside the finite domain. The installed
 toolchain has no general static contract proof command.
 
+### Packet identity (#11)
+
+The three sample keys per flow are immutable. List position never selects
+a frame. An ID from a different device, app or flow, or a removed ID,
+must leave the working selection untouched. A changed parent or missing
+sample selects the first available key at byte zero. A compatible reorder
+preserves the byte. Refresh must retire stale references before reinsertion.
+
+The selection suite enumerates 24 conversations × 3 saved keys × 80 bytes
+× 15 ordered nonempty subsets (86,400 restorations). Each case also sends
+the original packet ID to the reducer. The native project scene switches
+between samples 2 and 1 at offsets 79 and 78, then injects a reorder,
+removal and mismatched ID. Boundary tests cover corrupt lists, foreign IDs,
+reinsertion, pins and active changes. Empty lists are rejected because
+the demo requires a frame. Refresh is an injected fixture input, disabled
+during replay. These checks trust the fixed sample keys and frame lengths
+and do not exhaust arbitrary sequences of refreshes, tab and pane edits.
+
+On Windows x64 with Blood 0.0.23 and verdict reuse disabled, all 31 tests
+passed in 35.88 s wall time. Blood reported 7.157 s for the graph, 832 ms
+for subset enumeration and 752 ms for the project scene. The tagged graph
+alone took 6.888 s, down from 16.716 s during concurrent native jobs but
+still above the historical review trigger. State now hashes four additional
+lists and the walk adds four edges per state. The individual costs of host
+load and these changes are unresolved. No limits were reduced.
+The native build and 1120 × 760 headless Overview render passed. Compared
+with preview.png, the existing projects sidebar, replay header and focus
+ring are visible. Live hardware input was not retested.
+
 ### Device panes (#29)
 
 Layout edits must preserve device and record identity. A single slot per
@@ -212,10 +241,11 @@ is claimed. The replay contains no real telemetry or packet samples.
 Start at `State {}`. Explore four pages × six devices × two apps × two
 flows × three packets × 80 offsets × two time windows. Each state accepts
 four Go actions, Range, seven Pick and seven Profile indices, three App and
-three Connect indices, four Packet indices, 81 Offset indices, and Nudge by
+three Connect indices, four Packet keys, four Sample IDs (the three local
+IDs and the next ID), 81 Offset indices, and Nudge by
 -8, -1, 1 and 8. Each indexed action includes its first invalid value. The
 test requires a complete walk with no depth or state cutoff, **46,080
-reachable states and 5,253,120 generated edges**. Device-tab restoration is
+reachable states and 5,437,440 generated edges**. Device-tab restoration is
 outside this model.
 The arrival key includes the edge audit result so an invalid return to a
 previously reached state remains visible. A bounded or unknown verdict fails.

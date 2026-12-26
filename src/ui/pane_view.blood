@@ -86,7 +86,11 @@ fn tool_view(mut v: ui.View<Msg>, current: State, dock: Dock, i: u64, width: f32
                 }
                 if !tool.pinned {
                     v.row("packets", ui.Box { gap: 6.0 }) { mut v =>
-                        for p in 0..packet_count() { action(mut v, "packet-$p", "#${packet_id(f, p)}", .Packet(p)) }
+                        let list = packets(s)
+                        for row in 0..list.count.to_u64() {
+                            let p = list.keys[row].to_u64()
+                            action(mut v, "packet-$p", "#${packet_id(f, p)}", .Sample(packet_id(f, p)))
+                        }
                     }
                 }
                 let t = pane_time(dock, i)
