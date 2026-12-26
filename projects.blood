@@ -43,6 +43,7 @@ fn tab_strip(d: Desk, mut v: ui.View<Msg>, width: f32) {
     v.row("controls", ui.Box { align: .Center, gap: 6.0 }) { mut v =>
         label(mut v, "device", device(focused(b)).name, cyan(), 15.0)
         v.space()
+        if d.current.page == .Traffic { action(mut v, "inspect", "Inspect", .Go(.Capture)) }
         action(mut v, "left", "<", .Work(.Earlier))
         action(mut v, "right", ">", .Work(.Later))
         action(mut v, "move", if b.active == 0 { "Move to B" } else { "Move to A" }, .Work(.Move))
@@ -66,7 +67,19 @@ fn comparison(d: Desk, side: u64, mut v: ui.View<Msg>) {
     let style = interactive(mut v, side == d.book.active)
     v.col("side-$side", ui.Box { style: style, gap: 4.0 }) { mut v =>
         v.on_click(.Work(.Open(id)))
-        label(mut v, "device", "${device(id).name}   /   ${heading(s.page)}", snow(), 15.0)
+        v.row("views", ui.Box { align: .Center, gap: 6.0 }) { mut v =>
+            label(mut v, "device", device(id).name, snow(), 14.0)
+            v.space()
+            view_link(mut v, s, .Traffic)
+            view_link(mut v, s, .Capture)
+        }
         label(mut v, "context", "${endpoint(f)}   #${packet_id(f, s.packet)}   byte ${s.offset}", muted(), 13.0)
+    }
+}
+
+fn view_link(mut v: ui.View<Msg>, s: State, page: Page) {
+    v.row(heading(page), ui.Box { w: .Hug, pad: ui.Insets.all(4.0) }) { mut v =>
+        v.on_click(.ShowTab(s.selected, page))
+        label(mut v, "link", heading(page), if s.page == page { snow() } else { cyan() }, 13.0)
     }
 }

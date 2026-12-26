@@ -1,0 +1,165 @@
+namespace henna
+
+fn occurrences(b: Book, id: u64) -> u64 {
+    let hits = 0u64
+    for g in b.groups {
+        for i in 0..g.count { if g.ids[i] == id { hits += 1 } }
+    }
+    hits
+}
+
+fn tab_edge(before: Book, a: TabAction, b: Book, limit: u64) -> bool {
+    if b.active >= 2 { return false }
+    let count = 0u64
+    for g in b.groups {
+        if g.count > limit || (g.count > 0 && g.focus >= g.count) { return false }
+        for j in 0..g.count { if g.ids[j] >= limit { return false } }
+        count += g.count
+    }
+    if count > 0 && b.groups[b.active].count == 0 { return false }
+    let old = focused(before)
+    for id in 0..limit {
+        let wanted = a == .Open(id) || (occurrences(before, id) == 1 && !(a == .Close && old == id))
+        if occurrences(b, id) != (if wanted { 1u64 } else { 0u64 }) { return false }
+    }
+    if a is .Open(id) { return if id >= device_count() { before == b } else { focused(b) == id } }
+    if old == device_count() { return before == b }
+    if a == .Close { return focused(b) != old }
+    if focused(b) != old { return false }
+    if a == .Move { return b.active != before.active }
+    let g = before.groups[before.active]
+    let want = if a == .Earlier && g.focus > 0 { g.focus - 1 }
+        else if a == .Later && g.focus + 1 < g.count { g.focus + 1 } else { g.focus }
+    b.active == before.active && b.groups[b.active].focus == want
+}
+
+struct TabModel {}
+@derive(Copy, Eq, Hash) struct Visit { book: Book, valid: bool }
+impl verify.Model<Visit, TabAction> for TabModel {
+    fn init(_m: Self, mut out: Vec<Visit>) { out.push(Visit { book: Book {}, valid: true }) }
+    fn actions(_m: Self, _v: Visit, mut out: Vec<TabAction>) {
+        out.push(.Open(0))
+        out.push(.Open(1))
+        out.push(.Open(6))
+        out.push(.Move)
+        out.push(.Close)
+        out.push(.Earlier)
+        out.push(.Later)
+    }
+    fn step(_m: Self, v: Visit, a: TabAction) -> Option<Visit> {
+        let b = v.book
+        arrange(mut b, a)
+        .Some(Visit { book: b, valid: tab_edge(v.book, a, b, 2) })
+    }
+    fn check(_m: Self, v: Visit, mut broken: Vec<verify.FailureId>) {
+        if !v.valid { broken.push(verify.FailureId.invariant("tabs", .Custom("invalid membership or focus"))) }
+    }
+}
+
+test "two devices across both groups close under all tab commands" {
+    let spec = verify.spec<TabModel, Visit, TabAction>(TabModel {})
+    let graph = spec.explore(.{ name: "tabs", deadlock: true })
+    assert graph.states_len() == 17
+    assert graph.generated_edges() == 119
+}
+
+test "generated six device tab edits preserve unique membership" {
+    verify.property(seed: 28, trials: 128) { mut t =>
+        let b = Book {}
+        let ok = true
+        for _ in 0..64u64 {
+            let a: TabAction = match t.pick(7) {
+                0 => .Earlier, 1 => .Later, 2 => .Move, 3 => .Close,
+                _ => .Open(if t.bool() { t.pick(6) } else { t.draw<u64>() })
+            }
+            let before = b
+            arrange(mut b, a)
+            if !tab_edge(before, a, b, 6) { ok = false }
+        }
+        ok
+    }
+}
+
+fn activate(mut d: Desk, mut w: ui.Scene<Msg>, id: ui.Id) {
+    let sh = ui.FakeShell {}
+    let _ = w.step_with(d, mut sh, ui.OutlineText {}, draw_desk)
+    assert w.rect_of(id) is .Some(_)
+    w.input_with(mut d, .Activate { id: id }, draw_desk, on_desk)
+}
+
+test "project aliases restore independent capture and reject stale packet identity" {
+    let d = Desk {}
+    let w = ui.Scene.open<Msg>(512, 1120.0, 760.0)
+    let main = ui.key("root").child("main")
+    let project = ui.key("root").child("nav").child("projects")
+    let bar = main.child("controls")
+    let strip = main.child("working")
+    activate(mut d, mut w, project.child("Work").index(4))
+    assert d.current.selected == 4 && d.current.page == .Devices
+    activate(mut d, mut w, ui.key("root").child("nav").child("links").child("Traffic"))
+    activate(mut d, mut w, main.child("Traffic").child("split").child("detail").child("packets").index(2))
+    let inspect = main.child("Traffic").child("split").child("detail").child("inspect")
+    w.input_with(mut d, .Wheel { x: 800.0, y: 600.0, dy: 420.0 }, draw_desk, on_desk)
+    let sh = ui.FakeShell {}
+    let _ = w.step_with(d, mut sh, ui.OutlineText {}, draw_desk)
+    for _ in 0..60u64 {
+        if w.focused() == inspect { break }
+        w.input_with(mut d, .Key { key: .Tab }, draw_desk, on_desk)
+    }
+    assert w.focused() == inspect
+    w.input_with(mut d, .Key { key: .Enter }, draw_desk, on_desk)
+    assert d.current.page == .Capture
+    activate(mut d, mut w, main.child("Capture").child("packet").child("bytes").index(9).index(15))
+    assert d.current.offset == 79
+    activate(mut d, mut w, project.child("Work").index(0))
+    activate(mut d, mut w, bar.child("left"))
+    assert d.book.groups[0].ids[0] == 0
+    activate(mut d, mut w, bar.child("move"))
+    assert d.book.active == 1 && d.current.selected == 0
+    activate(mut d, mut w, project.child("Home").index(4))
+    assert d.book.active == 0 && occurrences(d.book, 4) == 1
+    assert d.current.page == .Capture && d.current.packet == 2 && d.current.offset == 79
+    activate(mut d, mut w, main.child("header").child("replay"))
+    activate(mut d, mut w, ui.key("root").child("nav").child("links").child("Overview"))
+    activate(mut d, mut w, main.child("header").child("replay"))
+    assert d.current.page == .Capture && d.current.offset == 79
+    activate(mut d, mut w, main.child("compare").child("side-1"))
+    assert d.current.selected == 0 && d.current.page == .Devices
+    activate(mut d, mut w, main.child("compare").child("side-0").child("views").child("Traffic"))
+    assert d.current.selected == 4 && d.current.page == .Traffic && d.current.packet == 2
+    activate(mut d, mut w, bar.child("inspect"))
+    activate(mut d, mut w, strip.index(0))
+    d.saved[4].sample_id += 1
+    activate(mut d, mut w, strip.index(4))
+    assert d.current.page == .Capture && d.current.packet == 0 && d.current.offset == 0
+    activate(mut d, mut w, bar.child("close"))
+    assert focused(d.book) == 0
+    activate(mut d, mut w, bar.child("close"))
+    assert d.current.page == .Overview
+    activate(mut d, mut w, project.child("Home").index(4))
+    assert d.current.page == .Devices && d.current.selected == 4
+}
+
+test "compact project drawer opens a saved device" {
+    let d = Desk {}
+    let w = ui.Scene.open<Msg>(512, 480.0, 640.0)
+    let main = ui.key("root").child("main")
+    activate(mut d, mut w, main.child("header").child("projects"))
+    activate(mut d, mut w, main.child("projects").child("Home").index(5))
+    assert !d.projects && d.current.selected == 5
+    activate(mut d, mut w, main.child("tabs").child("Traffic"))
+    activate(mut d, mut w, main.child("controls").child("inspect"))
+    assert d.current.page == .Capture
+}
+
+test "stale ancestors invalidate their descendants on restore" {
+    let s = State { selected: 4, page: .Capture, app: 1, flow: 1, packet: 2, offset: 79 }
+    let mark = bookmark(s)
+    assert restore(4, mark) == s
+    assert restore(3, mark) == State { selected: 3, page: .Devices }
+    mark.flow_id += 1
+    let reset = restore(4, mark)
+    assert reset.app == 1 && reset.flow == 0 && reset.packet == 0 && reset.offset == 0
+    mark.state.app = 2
+    assert restore(4, mark) == State { selected: 4, page: .Devices }
+}

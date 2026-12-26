@@ -10,6 +10,22 @@ demo.blood supplies six fixtures in descending combined throughput order. Rates 
 
 frame.blood constructs three outbound 80-byte Ethernet frames per flow including IPv4 and TCP checksums. Packet identity is the flow ID and sample slot, independent of list order. Changing device, application or connection clears the packet and byte. The TLS record body is opaque simulated data. inspector.blood reads fixed header offsets and synchronizes both byte views. The layout assumes no IP or TCP options. A future file reader must validate lengths and determine field boundaries before displaying external records.
 
+## Device tabs
+
+The Work and Home lists are fixed project memberships. Both reference
+Phone by the same immutable fixture ID. The two ordered groups hold only
+IDs and focus positions. New devices open on Devices until Ports ships.
+Moving a tab appends it to the other group. Closing selects the neighbor
+on the right when possible, then the left, then the other group. Closing
+the last tab returns to Overview. Closed tabs discard their bookmarks.
+
+Desk owns the active investigation and saves it before switching. Restore
+checks the device, app and flow slots, flow ID, packet slot, sample ID and
+offset in parent order. App slots are stable within this immutable fixture.
+Replay owns a single timer sequence across tabs. The two group cards share
+one full editor, with independent page, range and selection per device.
+Dock layout belongs to #29. Tabs last for this process only.
+
 ## Camera replay
 
 Harbor is a separate demo source. The Studio LAN indices remain suspended

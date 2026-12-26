@@ -15,6 +15,7 @@ fn respects_selection(before: State, msg: Msg, after: State) -> bool {
     if (before.short != after.short) != (msg == .Range) { return false }
     match msg {
         .Work(_) => false // Exercised by the workspace model.
+        .ShowTab(_, _) => false
         .Replay(_) => false // Separate replay transition suite.
         .Range => !packet_changed && before.page == after.page
         .Go(page) => after.page == page && !packet_changed

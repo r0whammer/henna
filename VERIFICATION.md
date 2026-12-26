@@ -28,15 +28,39 @@ language`, `blood guide testing` and `blood guide effects`.
 
 | Tier | Guarantee | Evidence and boundary |
 | --- | --- | --- |
-| 1 · Presentation | Navigation, layout, chart and animation changes keep controls usable | Native fake-shell scenes at 1120 and 480 points exercise pointer, Tab, Enter, Space and Capture arrow keys. A Windows hardware pass at 96 DPI covered Overview through Capture, compact resize and the 480 × 640 minimum size. Compare headless renders for visual changes. Device tabs and docked panes remain open. |
+| 1 · Presentation | Navigation, layout, chart and animation changes keep controls usable | Native fake-shell scenes at 1120 and 480 points exercise pointer, Tab, Enter, Space and Capture arrow keys. A Windows hardware pass at 96 DPI covered Overview through Capture, compact resize and the 480 × 640 minimum size. Compare headless renders for visual changes. The hardware pass predates device tabs and docked panes. |
 | 2 · Data | Rates reconcile in integer units before formatting | Six devices, two apps each, two flows per app, three packets per flow. Fixture tests reconcile the splits, pin the last sample to 246 down and 311 up in tenths of Mbps, and check both directions at all 31 sample positions against the 400 ceiling. A differential property compares inventory sums with flow sums for 128 sampled subsets (seed 311). |
-| 3 · Selection integrity | A device change resets app, flow, packet and byte. A changed app resets flow, packet and byte. A changed flow resets packet and byte. A changed packet resets byte. Reselecting a parent preserves descendants. Navigation preserves context. Only Range toggles the window. Offset and Nudge stay inside the current packet. Invalid indices do nothing. | The finite model and generated traces in `selection_tests.blood` exercise production `update`. A regression starts at the last byte of the last packet of the last device and rejects a packet one past the end. Tab restoration of packet identity waits on #28. |
+| 3 · Selection integrity | A device change resets app, flow, packet and byte. A changed app resets flow, packet and byte. A changed flow resets packet and byte. A changed packet resets byte. Reselecting a parent preserves descendants. Navigation preserves context. Only Range toggles the window. Offset and Nudge stay inside the current packet. Invalid indices do nothing. | The finite model and generated traces in `selection_tests.blood` exercise production `update`. A regression starts at the last byte of the last packet of the last device and rejects a packet one past the end. Tab restoration is covered separately below. |
 | 3 · Frame access | Every offset belongs to exactly one displayed layer. A word needs two bytes. A selected byte must exist. | Contracts on construction, lookup and decoding, checked FrameOffset input and enumeration of every byte of all 72 generated 80-byte frames. Tests check header lengths, ports, packet IDs and checksums. Reading a nonempty field description does not establish its semantic accuracy. Checksum construction and validation share code. |
 
 Treat future configuration, serialization, filtering, search, history and
 transformations as tier 2. Require tier 3 specifications for untrusted parsing,
 buffer and resource lifetimes, concurrency, authorization, enrollment, integrity,
 retention and privacy. These features have no current verification coverage.
+
+### Device groups (#28)
+
+Saved project membership is immutable. Each open fixture ID occurs once
+across both groups. Focus belongs to a nonempty group whenever tabs exist.
+Moving and reordering preserve identity. Only closing discards a bookmark.
+Invalid parents invalidate descendants before frame access.
+
+The official verify walk in tabs_test.blood calls production arrange on
+IDs 0 and 1, invalid 6, two ordered groups, both focus positions, and
+seven actions (three opens, close, move, earlier and later). It closes at
+17 states and 119 edges. The arrival audit checks multiplicity, bounds,
+membership changes and active focus. Seed 28 samples 128 traces of 64
+edits over all six devices and wide invalid indices. Neither run exhausts
+the product with bookmarks, replay timers or the Studio model below.
+
+Native scenes at 1120 × 760 and 480 × 640 exercise project aliases,
+opening, reordering, moving, switching, closing, replay navigation and
+restoring Capture. A changed packet ID with slot 2 and byte 79 resets both
+to zero. Separate cases cover stale ancestors. The original Inspect action
+fell below the viewport with tabs open. Keep the scroll and keyboard
+regression and the compact Inspect shortcut. The model found no transition
+counterexample. Native host focus, hardware scaling and docked panes are
+outside these tests. The compiler and immutable fixture IDs remain trusted.
 
 ### Camera replay (#12)
 
