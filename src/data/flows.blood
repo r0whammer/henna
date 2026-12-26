@@ -39,21 +39,3 @@ fn bandwidth(n: u64) -> str {
 }
 
 fn endpoint(f: Flow) -> str { "192.0.2.${f.host}:${f.remote}" }
-
-test "all device budgets reconcile across unique flows" {
-    for i in 0..device_count() {
-        let d = device(i)
-        let sum = 0u64
-        assert application(i, 0).name != application(i, 1).name
-        for a in 0..2u64 {
-            let first = connection(i, a, 0)
-            let second = connection(i, a, 1)
-            assert first.local != second.local
-            assert first.host != second.host
-            assert second.kbps > 0
-            assert first.kbps + second.kbps == application(i, a).kbps
-            sum += first.kbps + second.kbps
-        }
-        assert sum == (d.down + d.up) * 100
-    }
-}

@@ -1,4 +1,7 @@
 This is a Blood package (`package.blood` + `.blood` files).
+Keep the manifest at the root. Put implementation files in `src/data/`,
+`src/state/` or `src/ui/` and tests in `tests/*_test.blood`. See the
+[source layout](ARCHITECTURE.md#source-layout) for responsibilities.
 Run `blood guide` for syntax/laws, `blood guide std` for typed stdlib signatures, and `blood guide list` for all topics.
 Run `blood check` and `blood test` after edits (both auto-sync disk).
 

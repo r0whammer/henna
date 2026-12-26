@@ -80,13 +80,6 @@ test "generated six device tab edits preserve unique membership" {
     }
 }
 
-fn activate(mut d: Desk, mut w: ui.Scene<Msg>, id: ui.Id) {
-    let sh = ui.FakeShell {}
-    let _ = w.step_with(d, mut sh, ui.OutlineText {}, draw_desk)
-    assert w.rect_of(id) is .Some(_)
-    w.input_with(mut d, .Activate { id: id }, draw_desk, on_desk)
-}
-
 test "project aliases restore independent capture and reject stale packet identity" {
     let d = Desk {}
     let w = ui.Scene.open<Msg>(512, 1120.0, 760.0)

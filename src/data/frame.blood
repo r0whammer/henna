@@ -71,24 +71,3 @@ fn frame(i: u64, f: Flow, packet: u64) -> Vec<u8>
     data[51] = (tcp % 256).to_u8()
     move data
 }
-
-test "sample headers, lengths and checksums match each connection" {
-    for i in 0..device_count() {
-        for j in 0..4u64 {
-            let f = connection(i, j / 2, j % 2)
-            for p in 0..packet_count() {
-                let data = frame(i, f, p)
-                assert data.len() == layer_start(4)
-                assert word(data, 16) + 14 == data.len()
-                assert word(data, 57) + 59 == data.len()
-                assert word(data, 18) == packet_id(f, p)
-                assert word(data, 34) == f.local
-                assert word(data, 36) == f.remote
-                assert data[33].to_u64() == f.host
-                assert checksum(data, 14, 10, 0) == 0
-                assert checksum(data, 34, 23, pseudo(data)) == 0
-                if p > 0 { assert frame(i, f, p) != frame(i, f, p - 1) }
-            }
-        }
-    }
-}

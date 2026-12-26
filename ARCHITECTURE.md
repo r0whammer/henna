@@ -1,14 +1,33 @@
 # Henna architecture
 
-Henna is one Blood package in the henna namespace. The only runtime dependency is Blood's native UI package. The window host runs in main.blood. No background service, network access or persistent store is required.
+Henna is one Blood package in the henna namespace. The only runtime dependency is Blood's native UI package. The window host runs in [src/main.blood](src/main.blood). No background service, network access or persistent store is required.
+
+## Source layout
+
+Blood discovers nested files in this package. Keep the `henna` namespace
+and run commands from the folder containing `package.blood`.
+
+| Location | Responsibility |
+| --- | --- |
+| [src/main.blood](src/main.blood) | Open the native window and start the scene |
+| [src/data/](src/data/) | Simulated inventory, rates, connections, frame construction and field decoding |
+| [src/state/](src/state/) | Deterministic selection, tab, dock and replay transitions |
+| [src/ui/](src/ui/) | Views, styling and native event dispatch, including timer scheduling in [events.blood](src/ui/events.blood) |
+| [tests/](tests/) | Unit tests, generated properties, finite models and native scenes |
+
+For a change to a tool, start with its state transition and the matching
+`*_test.blood` file. For example, [dock.blood](src/state/dock.blood) owns
+the layout, [pane_view.blood](src/ui/pane_view.blood) renders it and
+[dock_test.blood](tests/dock_test.blood) exercises both. Shared scene input
+helpers live in [scene_helpers.blood](tests/scene_helpers.blood).
 
 ## Investigation state
 
-main.blood owns State and the message reducer. Go switches workspaces without losing selection. Profile selects a device and opens Devices. Changing device, application or connection resets only selections below it. The byte offset determines the active layer. Range selects the last five or fifteen minutes independently of the investigation.
+[src/state/selection.blood](src/state/selection.blood) owns State and the message reducer. Go switches workspaces without losing selection. Profile selects a device and opens Devices. Changing device, application or connection resets only selections below it. The byte offset determines the active layer. Range selects the last five or fifteen minutes independently of the investigation.
 
-demo.blood supplies six fixtures in descending combined throughput order. Rates use integer tenths of Mbps. The newest half-minute sample sums the same records the inventory displays. flows.blood assigns two application slots per device and two connection slots per application. Each demo flow ID combines the device and both slots independently of display order. Rates are divided in integer kbps with the remainder assigned to the primary slot. These IDs are local to the fixed snapshot.
+[src/data/demo.blood](src/data/demo.blood) supplies six fixtures in descending combined throughput order. Rates use integer tenths of Mbps. The newest half-minute sample sums the same records the inventory displays. [src/data/flows.blood](src/data/flows.blood) assigns two application slots per device and two connection slots per application. Each demo flow ID combines the device and both slots independently of display order. Rates are divided in integer kbps with the remainder assigned to the primary slot. These IDs are local to the fixed snapshot.
 
-frame.blood constructs three outbound 80-byte Ethernet frames per flow including IPv4 and TCP checksums. Packet identity is the flow ID and sample slot, independent of list order. Changing device, application or connection clears the packet and byte. The TLS record body is opaque simulated data. inspector.blood reads fixed header offsets and synchronizes both byte views. The layout assumes no IP or TCP options. A future file reader must validate lengths and determine field boundaries before displaying external records.
+[src/data/frame.blood](src/data/frame.blood) constructs three outbound 80-byte Ethernet frames per flow including IPv4 and TCP checksums. Packet identity is the flow ID and sample slot, independent of list order. Changing device, application or connection clears the packet and byte. The TLS record body is opaque simulated data. [src/data/fields.blood](src/data/fields.blood) decodes fields at fixed offsets. [src/ui/inspector.blood](src/ui/inspector.blood) synchronizes both byte views. The layout assumes no IP or TCP options. A future file reader must validate lengths and determine field boundaries before displaying external records.
 
 ## Device tabs
 
@@ -60,15 +79,15 @@ skipping observations. Returning to Studio resets the replay.
 
 ## Presentation
 
-- design.blood defines colors, typography, panels and interactive styles. Style IDs belong to the current frame. Focused controls draw a cyan ring.
-- shell.blood reads the viewport width and switches from a sidebar to tabs below 900 logical points. Each workspace has a keyed scroll container.
+- [src/ui/design.blood](src/ui/design.blood) defines colors, typography, panels and interactive styles. Style IDs belong to the current frame. Focused controls draw a cyan ring.
+- [src/ui/shell.blood](src/ui/shell.blood) reads the viewport width and switches from a sidebar to tabs below 900 logical points. Each workspace has a keyed scroll container.
 - The window minimum is 480 × 640 logical points so compact tabs stay on one row. Capture binds arrow keys, Home and End to the selected byte.
-- overview.blood draws two histories with a shared zero baseline and a 40 Mbps ceiling. At 30 intervals the canvas uses 120 triangles and 65 strokes including grid lines. Blood 0.0.23 allows 128 triangles and 256 strokes per canvas. Downsample longer histories before drawing.
-- explore.blood shares inventory and application rows between Devices and Traffic. Capture replaces inventory with protocol layers and a byte grid. Compact layouts stack these panels. Byte ranges are inclusive and exclude the Ethernet frame check sequence.
+- [src/ui/overview.blood](src/ui/overview.blood) draws two histories with a shared zero baseline and a 40 Mbps ceiling. At 30 intervals the canvas uses 120 triangles and 65 strokes including grid lines. Blood 0.0.23 allows 128 triangles and 256 strokes per canvas. Downsample longer histories before drawing.
+- [src/ui/explore.blood](src/ui/explore.blood) shares inventory and application rows between Devices and Traffic. Capture replaces inventory with protocol layers and a byte grid. Compact layouts stack these panels. Byte ranges are inclusive and exclude the Ethernet frame check sequence.
 
 ## Verification and future sources
 
-navigation_test.blood drives native scene activations, keyboard traversal and resize with a fake shell. Tests in demo.blood check rates and chart bounds. Use the README commands for native rendering and testing.
+[tests/navigation_test.blood](tests/navigation_test.blood) drives native scene activations, keyboard traversal and resize with a fake shell. Tests in [tests/demo_test.blood](tests/demo_test.blood) check rates and chart bounds. Use the README commands for native rendering and testing.
 
 Keep future OS telemetry outside drawing and state transitions. Feed the same presentation layer from explicit, authorized sources with provenance and collection status. Preserve the offline demo as a deterministic test fixture.
 

@@ -1,0 +1,51 @@
+namespace henna
+
+fn on(mut s: State, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> {
+    let previous = s.replay.ticket
+    update(mut s, msg)
+    if s.replay.playing && previous != s.replay.ticket {
+        cmds.after(std.time.Duration { ns: 2000000000i64 }, .Replay(.Tick(s.replay.ticket)))
+    }
+    move cmds
+}
+
+fn on_desk(mut d: Desk, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> {
+    if msg is .Dock(id, action) {
+        dock_action(mut d, id, action)
+        return move cmds
+    }
+    if msg is .Work(a) { work(mut d, a); return move cmds }
+    if msg is .ShowTab(id, page) {
+        if !d.current.replay.active {
+            for g in d.book.groups {
+                if g.count > 0 && g.ids[g.focus] == id {
+                    work(mut d, .Open(id))
+                    d.docks[id].enabled = false
+                    update(mut d.current, .Go(page))
+                    break
+                }
+            }
+        }
+        return move cmds
+    }
+    if focused(d.book) < 6 {
+        if !d.current.replay.active && msg is .Go(_) {
+            let id = focused(d.book)
+            d.docks[id].enabled = false
+        }
+        if msg == .Replay(.Switch) {
+            let id = focused(d.book)
+            if d.current.replay.active { d.current.page = d.saved[id].state.page }
+            else { d.saved[id] = bookmark(d.current) }
+        }
+        if msg is .Pick(i) { work(mut d, .Open(i)); return move cmds }
+        if msg is .Profile(i) {
+            if !d.current.replay.active && i < device_count() {
+                work(mut d, .Open(i))
+                update(mut d.current, .Go(.Devices))
+            }
+            return move cmds
+        }
+    }
+    on(mut d.current, move msg, move cmds)
+}
