@@ -11,7 +11,8 @@
 - [ ] Test keyboard focus, high DPI, minimum width and resizing on Windows hardware.
 - [x] Add two applications per device and two connections per application with stable demo IDs.
 - [x] Link sample protocol layers, field explanations and selectable hex and ASCII bytes.
-- [ ] Add direct breadcrumb navigation and multiple packets per conversation.
+- [x] Add direct breadcrumb navigation from Capture to Devices and Traffic.
+- [ ] Add multiple packets per conversation and check packet identity on selection changes.
 - [ ] Add controllable demo playback, empty states and offline devices.
 
 ## Phase 2 - Data and inspection

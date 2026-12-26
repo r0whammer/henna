@@ -51,8 +51,9 @@ test "overview through packet and back retains context" {
     w.input_with(mut s, .Activate { id: bytes.index(9).index(15) }, draw, on)
     assert s.offset == 79
     let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw)
-    w.input_with(mut s, .Activate { id: packet.child("back") }, draw, on)
+    w.input_with(mut s, .Activate { id: packet.child("trail").child("back") }, draw, on)
     assert s.page == .Traffic
+    assert s.app == 1 && s.flow == 1 && s.offset == 79
     assert s.selected == 1
     assert s.short
 }
@@ -69,6 +70,10 @@ test "compact tabs open selected packet" {
     w.input_with(mut s, .Activate { id: main.child("Capture-4").child("layers").index(2) }, draw, on)
     assert s.offset == 34
     assert s.selected == 4
+    let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw)
+    let trail = main.child("Capture-4").child("layers").child("trail")
+    w.input_with(mut s, .Activate { id: trail.child("device") }, draw, on)
+    assert s.page == .Devices && s.selected == 4 && s.offset == 34
 }
 
 test "only changes to an ancestor reset the byte selection" {

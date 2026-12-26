@@ -67,7 +67,13 @@ fn capture(s: State, mut v: ui.View<Msg>, width: f32) {
 fn layers(s: State, mut v: ui.View<Msg>, f: Flow, width: f32) {
     let card = panel(mut v)
     v.col("layers", ui.Box { w: .Fixed(width), ..card }) { mut v =>
-        action(mut v, "back", "<   Back to conversation", .Go(.Traffic))
+        v.row("trail", ui.Box { gap: 6.0, align: .Center }) { mut v =>
+            action(mut v, "device", "Devices", .Go(.Devices))
+            label(mut v, "first", "/", muted(), 14.0)
+            action(mut v, "back", "Traffic", .Go(.Traffic))
+            label(mut v, "last", "/", muted(), 14.0)
+            label(mut v, "here", "Packet", muted(), 14.0)
+        }
         label(mut v, "name", device(s.selected).name, snow(), 21.0)
         label(mut v, "app", application(s.selected, s.app).name, cyan(), 16.0)
         label(mut v, "from", "From    10.0.0.${24 + s.selected}:${f.local}", muted(), 14.0)

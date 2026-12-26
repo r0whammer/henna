@@ -86,8 +86,14 @@ The initial integrated suite passed all 13 tests. Local warm checks took
 0.38–0.59 s. With verdict reuse disabled the eight-test baseline took
 4.46–7.52 s and the expanded suite 6.99–9.27 s (11.48 s on first integration).
 These separate runs include compilation and host variability. The model
-itself took 0.45–0.57 s. Two runs with ten cached verdicts took 8.66 and
-13.55 s. Investigate repeated warm checks above 1 s, model execution above
-1 s or suite wall time above 15 s on this machine. These are review triggers,
+itself took 0.45–0.57 s initially and 1.37–1.83 s on later runs. Two runs
+with ten cached verdicts took 8.66 and 13.55 s. A fresh run during a parallel
+native build took 22.70 s. Investigate repeated warm checks above 1 s, model
+execution above 2 s or suite wall time above 15 s in isolation. These are review triggers,
 never reasons to truncate exploration. Keep this model in ordinary tests.
 Isolate future costly campaigns by tag and run them in full at milestones.
+
+The native build passed. The default Overview PNG matched preview.png byte
+for byte. Capture breadcrumbs were inspected in temporary Blood render
+fixtures at both scene widths with byte 79 selected. The scene tests drive
+the actual links and check that the selected context survives navigation.

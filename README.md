@@ -13,7 +13,8 @@ Vein is an offline Windows x64 network observability prototype written in
 4. Choose **Inspect sample packet**. In **Capture**, select a protocol layer or
    a hex or ASCII cell. Both views highlight the selected byte. The readout
    shows the complete field value and the individual byte.
-5. Choose **Back to conversation** to return to the same application and connection.
+5. In the packet breadcrumb, choose **Devices** or **Traffic** to return to
+   the profile or conversation while keeping the selected byte.
 
 Use the sidebar or compact tabs to change workspaces while keeping the selected
 device. Each of the 24 connections has one 80-byte sample frame. The six
