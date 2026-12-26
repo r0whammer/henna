@@ -8,3 +8,8 @@
 *.obj
 /vein
 /.tools/
+
+# Local packet captures
+*.pcap
+*.pcapng
+*.cap

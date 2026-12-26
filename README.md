@@ -1,17 +1,24 @@
 # Vein
 
-Vein is a native Windows prototype for exploring network traffic, built in
-[Blood](https://github.com/anomalyco/blood) using its native UI package.
+Vein is an offline Windows x64 network observability prototype written in
+[Blood](https://github.com/anomalyco/blood) with its native UI framework.
 
-Select a device to see its conversation, then choose **Inspect sample packet**
-to explore the Ethernet, IPv4, TCP and TLS layers.
+![Overview with simulated bandwidth, top devices and recent activity](preview.png)
 
-![Vein dashboard with simulated network traffic and three devices](preview.png)
+## Explore the demo
 
-## Current scope
+1. On **Overview**, select the time range to switch between 15 and 5 minutes.
+2. Choose a top device or recent event to open **Devices**.
+3. Select the active application to see its conversation in **Traffic**.
+4. Choose **Inspect sample packet** in Traffic. In **Capture**, select Ethernet,
+   IPv4, TCP or TLS to see a byte range and explanation.
 
-The chart, device inventory and packet information use simulated data.
-Vein does not scan networks, capture traffic or manage remote devices.
+Use the sidebar or compact tabs to change workspaces while keeping the selected
+device. The six devices, gateway health, rates and packet descriptions are
+simulated. The history is a fixed snapshot. Vein does not scan networks,
+capture traffic, read capture files or manage remote computers.
+
+See the [roadmap](ROADMAP.md) and [architecture notes](ARCHITECTURE.md).
 
 ## Build on Windows x64
 
@@ -21,13 +28,15 @@ The Windows UI backend is experimental. Install these tools and put Blood,
 Clang and lld-link on your PATH. From the repository root in PowerShell run
 
 ```powershell
+# If the local .tools installation is present, use it for this session.
+$env:Path = "$PWD\.tools\bin;$PWD\.tools\llvm\bin;$env:Path"
 blood check
 blood test
 blood build -o Vein.exe
 .\Vein.exe
 ```
 
-Use native tests because the UI scene test requires host effects.
+Use native tests because the UI scene tests require host effects.
 To refresh the screenshot, run `.\Vein.exe --headless-render preview.png --frames 2`.
 
 ## License

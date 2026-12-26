@@ -1,0 +1,31 @@
+# Vein roadmap
+
+## Phase 1 - Native foundation
+
+- [x] Verify Windows x64 build, native tests, launch and headless rendering.
+- [x] Separate application state, simulation, theme, shell and workspace views.
+- [x] Link Overview, Devices, Traffic and Capture with shared selection.
+- [x] Add compact navigation, scrolling, directional bandwidth history and recent activity.
+- [x] Exercise navigation and packet context in native scene tests.
+- [ ] Test keyboard focus, high DPI, minimum width and resizing on Windows hardware.
+- [ ] Add multiple applications and connections per device, stable IDs and breadcrumbs.
+- [ ] Add controllable demo playback, empty states and offline devices.
+
+## Phase 2 - Data and inspection
+
+- [ ] Define source-aware records for devices, flows and packets. Distinguish observed, inferred and reported fields.
+- [ ] Persist settings and local device profiles with names, groups and tags.
+- [ ] Read user-selected PCAP and PCAPNG files offline. Validate lengths and handle truncated records.
+- [ ] Link protocol fields to hex and ASCII selections. Add search, filters, annotations and comparison.
+
+## Phase 3 - Authorized monitoring
+
+- [ ] Isolate Windows telemetry behind an opt-in source with permission and visibility indicators.
+- [ ] Add authorized inventory imports, local history, retention limits and deletion controls.
+
+## Phase 4 - Advanced workspaces and delivery
+
+- [ ] Build Map with selectable topology, zoom, filtering and historical playback.
+- [ ] Build Fleet around explicit enrollment, scoped permissions and audited maintenance.
+- [ ] Add customizable dashboards and protocol explanations.
+- [ ] Profile sustained workloads, package for Windows x64 and assess other native backends.
