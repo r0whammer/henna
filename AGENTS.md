@@ -5,6 +5,12 @@ Keep the manifest at the root. Put implementation files in `src/data/`,
 Run `blood guide` for syntax/laws, `blood guide std` for typed stdlib signatures, and `blood guide list` for all topics.
 Run `blood check` and `blood test` after edits (both auto-sync disk).
 
+## Branch cleanup
+
+After merging into `main`, delete the merged branch from `origin` once you
+confirm its tip is still the one merged and no open PR depends on it.
+Keep branches merged only into another feature branch until they reach `main`.
+
 ## Correctness is part of every change
 
 Read [VERIFICATION.md](VERIFICATION.md) for current obligations, limits and commands.
