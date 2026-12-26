@@ -1,0 +1,92 @@
+namespace henna
+
+// IDs are permanent within a device. The fixture is in (minute, second, ID)
+// order. Severity is orthogonal to transitions, e.g. an unexpected stop.
+struct ServiceMessage {
+    key: EventKey, service: u64, minute: u64, second: u64, text: str,
+    kind: MessageKind = .Info, warning: bool = false
+}
+
+fn event_count(id: u64) -> u64 {
+    if id == 0 { 16 } else if id == 1 { 2 } else { 0 }
+}
+
+fn service_count(id: u64) -> u64 {
+    if id == 0 { 7 } else if id == 1 { 1 } else { 0 }
+}
+
+fn service_message(id: u64, event: u64) -> ServiceMessage
+    requires event < event_count(id)
+    ensures { m => m.key.event == event && m.service < service_count(id) && m.second < 60 } {
+    let key = EventKey { owner: harbor_key(id), event: event }
+    if id == 1 {
+        return ServiceMessage { key: key, service: 0, minute: 22, second: 0,
+            text: if event == 0 { "Console online" } else { "Health check completed" } }
+    }
+    match event {
+        0 => ServiceMessage { key: key, service: 0, minute: 22, second: 4, text: "Web console ready" }
+        1 => ServiceMessage { key: key, service: 1, minute: 22, second: 13, text: "Service ready" }
+        2 => ServiceMessage { key: key, service: 2, minute: 22, second: 31, text: "Discovery enabled" }
+        3 => ServiceMessage { key: key, service: 6, minute: 23, second: 2, text: "Recording started", kind: .Start }
+        4 => ServiceMessage { key: key, service: 3, minute: 24, second: 0, text: "Listening on TCP 8080", kind: .Start }
+        5 => ServiceMessage { key: key, service: 0, minute: 25, second: 19, text: "Local session opened" }
+        6 => ServiceMessage { key: key, service: 1, minute: 26, second: 0, text: "Service stopped unexpectedly", kind: .Stop, warning: true }
+        7 => ServiceMessage { key: key, service: 5, minute: 27, second: 21, text: "Clock adjusted by 12 ms" }
+        8 => ServiceMessage { key: key, service: 1, minute: 28, second: 0, text: "Service restarted", kind: .Restart }
+        9 => ServiceMessage { key: key, service: 4, minute: 28, second: 1, text: "Metrics collection started", kind: .Start }
+        10 => ServiceMessage { key: key, service: 1, minute: 28, second: 17, text: "Video feed restored" }
+        11 => ServiceMessage { key: key, service: 3, minute: 28, second: 47, text: "Last client disconnected" }
+        12 => ServiceMessage { key: key, service: 3, minute: 29, second: 0, text: "Service stopped normally", kind: .Stop }
+        13 => ServiceMessage { key: key, service: 4, minute: 30, second: 6, text: "Metrics saved" }
+        14 => ServiceMessage { key: key, service: 6, minute: 30, second: 47, text: "Local storage 86% full", kind: .Warning, warning: true }
+        _ => ServiceMessage { key: key, service: 5, minute: 31, second: 12, text: "Clock synchronized" }
+    }
+}
+
+fn event_minute(id: u64, event: u64) -> u64 {
+    if event < event_count(id) { service_message(id, event).minute } else { 0 }
+}
+
+fn message_time(m: ServiceMessage) -> str {
+    let pad = if m.second < 10 { "0" } else { "" }
+    "14:${m.minute}:${pad}${m.second}"
+}
+
+fn event_label(id: u64, event: u64) -> str {
+    if event >= event_count(id) { return "Event unavailable" }
+    let m = service_message(id, event)
+    "${message_time(m)}  ${service_name(m.service)}  ${m.text}"
+}
+
+@derive(Copy, Eq) struct LogCounts { info: u64 = 0, warnings: u64 = 0 }
+@derive(Copy, Eq) struct ServiceTotals {
+    running: u64 = 0, stopped: u64 = 0, unknown: u64 = 0, warnings: u64 = 0
+}
+
+fn service_totals(id: u64, minute: u64) -> ServiceTotals
+    ensures { t => t.running + t.stopped + t.unknown == service_count(id) } {
+    let t = ServiceTotals {}
+    for s in 0..service_count(id) {
+        match service_running(id, s, minute) {
+            .Some(active) => { if active { t.running += 1 } else { t.stopped += 1 } }
+            .None => t.unknown += 1
+        }
+    }
+    for i in 0..event_count(id) {
+        let m = service_message(id, i)
+        if m.minute <= minute && m.warning { t.warnings += 1 }
+    }
+    t
+}
+
+fn log_bucket(id: u64, minute: u64, cutoff: u64) -> LogCounts {
+    let c = LogCounts {}
+    if minute > cutoff { return c }
+    for i in 0..event_count(id) {
+        let m = service_message(id, i)
+        if m.minute == minute {
+            if m.warning { c.warnings += 1 } else { c.info += 1 }
+        }
+    }
+    c
+}

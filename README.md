@@ -3,9 +3,31 @@
 Henna is an offline Windows x64 network observability prototype written in
 [Blood](https://github.com/anomalyco/blood) with its native UI framework.
 
-![Overview with simulated bandwidth, top devices and recent activity](preview.png)
+![Harbor camera with local port history and service messages](preview.png)
 
 ## Explore the demo
+
+Henna opens on **HB-CAM-017** in Harbor. Choose a report minute or
+**Latest**. At 14:31 Preview is stopped. At 14:32 the camera is offline
+and its service states are unknown. The selected port controls the
+companion unless you pin a service or choose **Whole device**.
+
+Open **Services & Logs**, then select the Video stream stop at 14:26.
+Link **Ports** and choose the 14:28 restart. TCP 554 recovers while
+Traffic stays at its independent reference. **Exit review** returns to
+the previous view. Use the pane names to switch tools at compact widths.
+
+**Find devices** searches 5,120 simulated devices by name, address,
+site or project. Search is case-sensitive and accepts 32 UTF-8 bytes.
+Open up to six devices across two groups. The two Harbor cameras have
+report histories. Other devices demonstrate missing data. **Reset demo**
+resets the Harbor session and leaves the separate Studio LAN session intact.
+
+### Studio LAN
+
+Choose **Studio LAN** for Overview, Devices, Traffic, Capture and camera
+playback. Return via **Harbor workspace** in the sidebar or under
+**Projects** at compact widths. Exit camera playback first.
 
 Open a device under **Work** or **Home** in the sidebar. At compact widths
 choose **Projects** first. Phone belongs to both projects and shares one tab.

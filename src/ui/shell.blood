@@ -30,6 +30,7 @@ fn draw(s: State, mut v: ui.View<Msg>) {
 }
 
 fn draw_desk(d: Desk, mut v: ui.View<Msg>) {
+    if d.harbor { harbor_shell(d, mut v); return }
     let s = d.current
     let id = focused(d.book)
     let has_tab = id < 6 && !s.replay.active
@@ -51,6 +52,7 @@ fn draw_desk(d: Desk, mut v: ui.View<Msg>) {
                 if !s.replay.active {
                     v.scroll("projects", ui.Box { h: .Fill, gap: 4.0 }) { mut v => project_list(d.book, mut v) }
                 } else { v.space() }
+                if !s.replay.active { report_button(mut v, "harbor", "Harbor workspace", .Harbor(.Enter), false) }
                 label(mut v, "network", if s.replay.active { "Harbor" } else { "Studio LAN" }, snow(), 15.0)
                 label(mut v, "mode", "Simulated data", muted(), 13.0)
             }
@@ -69,7 +71,10 @@ fn draw_desk(d: Desk, mut v: ui.View<Msg>) {
             }
             if s.replay.active { transport(s.replay, mut v) }
             else if !wide && d.projects {
-                v.scroll("projects", ui.Box { h: .Fill, gap: 4.0 }) { mut v => project_list(d.book, mut v) }
+                v.scroll("projects", ui.Box { h: .Fill, gap: 4.0 }) { mut v =>
+                    report_button(mut v, "harbor", "Harbor workspace", .Harbor(.Enter), false)
+                    project_list(d.book, mut v)
+                }
                 return
             } else if focused(d.book) < 6 { tab_strip(d, mut v, content) }
             if panes {

@@ -1,0 +1,46 @@
+namespace henna
+
+@derive(Copy, Eq) enum PortsSort { Number, Name, Activity }
+@derive(Copy, Eq) enum PortsAction { Select(u64), Sort(PortsSort) }
+@derive(Copy, Eq) struct PortsState { selected: u64 = 0, by: PortsSort = .Number, descending: bool = false }
+
+fn change_ports(mut p: PortsState, a: PortsAction) {
+    match a {
+        .Select(slot) => { if binding_port(slot) != 0 { p.selected = slot } }
+        .Sort(column) => {
+            p.descending = p.by == column && !p.descending
+            p.by = column
+        }
+    }
+}
+
+fn port_sort_value(id: u64, slot: u64, minute: u64, by: PortsSort) -> u64
+    requires minute >= 17 && minute <= 32 && binding_port(slot) != 0 {
+    match by {
+        .Number => binding_port(slot)
+        // Alphabetical order for this closed demo catalog.
+        .Name => match slot { 2 => 0, 3 => 1, 4 => 2, 7 => 3, 1 => 4, _ => 5 }
+        .Activity => {
+            let row = port_slice(port_reports(id, slot), binding_key(id, slot), minute)
+            match row.last { .None => 0, .Some(m) => m }
+        }
+    }
+}
+
+fn sorted_ports(id: u64, p: PortsState, minute: u64) -> Vec<u64>
+    requires minute >= 17 && minute <= 32 {
+    let slots = port_slots(id)
+    for i in 0..slots.len() {
+        let j = i
+        let value = port_sort_value(id, slots[i], minute, p.by)
+        while j > 0 {
+            let prior = port_sort_value(id, slots[j - 1], minute, p.by)
+            if prior == value || (prior < value) != p.descending { break }
+            let temp = slots[j]
+            slots[j] = slots[j - 1]
+            slots[j - 1] = temp
+            j -= 1
+        }
+    }
+    slots
+}

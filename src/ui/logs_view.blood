@@ -1,0 +1,207 @@
+namespace henna
+
+fn log_chip(mut v: ui.View<Msg>, key: str, title: str, active: bool, msg: Msg) {
+    let style = v.style(ui.Style { bg: .Some(if active { slate() } else { graphite() }),
+        hover_bg: .Some(slate()), pressed_border: .Some(cyan()), border_w: 1.0,
+        border: .Some(if active { cyan() } else { slate() }), pad: ui.Insets.all(5.0), radius: 5.0 })
+    v.row(key, ui.Box { style: style, w: .Hug }) { mut v =>
+        v.on_click(msg)
+        label(mut v, "text", title, if active { cyan() } else { snow() }, 13.0)
+    }
+}
+
+fn log_summary(mut v: ui.View<Msg>, id: u64, minute: u64) {
+    let t = service_totals(id, minute)
+    label(mut v, "totals", "${service_count(id)} services   /   ${t.running} running   ${t.stopped} stopped   ${t.unknown} unknown   /   ${t.warnings} warnings", snow(), 13.0)
+}
+
+fn service_caption(id: u64, s: u64, minute: u64) -> str {
+    let state = match service_running(id, s, minute) {
+        .Some(running) => if running { "Running" } else { "Stopped" }
+        .None => "Unknown"
+    }
+    "${service_name(s)}   /   $state"
+}
+
+fn message_rows(mut v: ui.View<Msg>, id: u64, rows: Vec<u64>, anchor: Option<u64>, compact: bool, context: bool) {
+    if rows.is_empty() { label(mut v, "empty", "No matching messages through this minute.", muted(), 13.0) }
+    for i in rows {
+        let m = service_message(id, i)
+        let ink = if m.warning { layer_color(3) } else { cyan() }
+        let level = if m.warning { "Warning" } else { "Info" }
+        let style = v.style(ui.Style { bg: .Some(if anchor == .Some(i) { slate() } else { graphite() }),
+            hover_bg: .Some(slate()), pressed_border: .Some(cyan()), border_w: 1.0,
+            border: .Some(graphite()), pad: ui.Insets.xy(5.0, 2.0), radius: 4.0 })
+        v.row_ix(i, ui.Box { align: .Center, gap: 4.0 }) { mut v =>
+            v.col("message", ui.Box { style: style, gap: 3.0 }) { mut v =>
+                v.on_click(.Review(i))
+                if compact {
+                    label(mut v, "meta", "${message_time(m)}    $level    ${service_name(m.service)}", ink, 12.0)
+                    label(mut v, "body", m.text, snow(), 13.0)
+                } else {
+                    v.row("line", ui.Box { gap: 12.0 }) { mut v =>
+                        label(mut v, "meta", "${message_time(m)}   $level", ink, 13.0)
+                        label(mut v, "title", service_name(m.service), muted(), 13.0)
+                        label(mut v, "body", m.text, snow(), 13.0)
+                    }
+                }
+            }
+            if context { log_chip(mut v, "near", "Nearby", false, .Logs(.Nearby(i))) }
+        }
+    }
+}
+
+fn log_companion(mut v: ui.View<Msg>, id: u64, l: LogsState, minute: u64, selected: u64, compact: bool) {
+    let scope = companion_scope(l, selected)
+    v.row("scope", ui.Box { gap: 5.0, align: .Center }) { mut v =>
+        log_chip(mut v, "follow", "Follow port", l.scope == .Follow, .Logs(.Scope(.Follow)))
+        log_chip(mut v, "device", "Whole device", l.scope == .Device, .Logs(.Scope(.Device)))
+        if selected < service_count(id) {
+            log_chip(mut v, "pin", "Pin port", l.scope == .Pinned(selected), .Logs(.Scope(.Pinned(selected))))
+        }
+        if id == 0 { log_chip(mut v, "recorder", "Pin Recorder", l.scope == .Pinned(6), .Logs(.Scope(.Pinned(6)))) }
+    }
+    if scope is .Some(s) {
+        if s == 7 {
+            label(mut v, "traffic", "Traffic only   /   TCP 7443 has no identified service.", muted(), 13.0)
+            return
+        }
+        let prefix = if l.scope is .Pinned(_) { "Pinned" } else { "Following" }
+        label(mut v, "subject", "$prefix    ${service_caption(id, s, minute)}    /    Through 14:$minute", cyan(), 13.0)
+    } else {
+        log_summary(mut v, id, minute)
+    }
+    message_rows(mut v, id, log_rows(id, minute, scope, LogsState {}), .None, compact, false)
+}
+
+fn change_groups(mut v: ui.View<Msg>, id: u64, l: LogsState, minute: u64, compact: bool) {
+    v.row("filters", ui.Box { gap: 6.0 }) { mut v =>
+        log_chip(mut v, "warnings", "With warnings", l.warnings, .Logs(.Warnings))
+        log_chip(mut v, "other", "Other services", l.other, .Logs(.Other))
+    }
+    let count = 0u64
+    for s in 0..service_count(id) {
+        let rows = log_rows(id, minute, .Some(s), LogsState {})
+        let warnings = 0u64
+        let changes = 0u64
+        for i in rows {
+            let m = service_message(id, i)
+            if m.warning { warnings += 1 }
+            if m.kind == .Start || m.kind == .Stop || m.kind == .Restart { changes += 1 }
+        }
+        if l.warnings && warnings == 0 { continue }
+        if changes + warnings == 0 && !l.other { continue }
+        count += 1
+        v.col_ix(s, ui.Box { gap: 3.0 }) { mut v =>
+            v.row("group", ui.Box { gap: 6.0, align: .Center }) { mut v =>
+                let arrow = if l.expanded[s] { "-" } else { "+" }
+                log_chip(mut v, "expand", "$arrow  ${service_name(s)}", l.expanded[s], .Logs(.Expand(s)))
+                label(mut v, "count", "$changes changes   $warnings warnings", if warnings > 0 { layer_color(3) } else { muted() }, 12.0)
+                log_chip(mut v, "details", "Details", false, .Logs(.Service(s)))
+            }
+            if l.expanded[s] { message_rows(mut v, id, rows, .None, compact, true) }
+        }
+    }
+    if count == 0 { label(mut v, "empty", "No matching changes.", muted(), 13.0) }
+}
+
+fn service_roster(mut v: ui.View<Msg>, id: u64, l: LogsState, minute: u64, compact: bool) {
+    label(mut v, "legend", "14:17  -  14:32     + running    - stopped    ? no report", muted(), 12.0)
+    for s in 0..service_count(id) {
+        v.row_ix(s, ui.Box { align: .Center, gap: 6.0 }) { mut v =>
+            log_chip(mut v, "select", service_caption(id, s, minute), s == l.service, .Logs(.Service(s)))
+            let history = ""
+            for tick in 17..33u64 {
+                history.push(match service_running(id, s, tick) {
+                    .Some(running) => if running { "+" } else { "-" }
+                    .None => "?"
+                })
+            }
+            label(mut v, "history", history, cyan(), 12.0)
+            if binding_port(s) == 0 { label(mut v, "background", "Background", muted(), 12.0) }
+        }
+    }
+    if l.service < service_count(id) {
+        let s = l.service
+        v.row("detail", ui.Box { gap: 6.0, align: .Center }) { mut v =>
+            label(mut v, "name", service_name(s), snow(), 14.0)
+            log_chip(mut v, "pin", "Pin in pane", l.scope == .Pinned(s), .Logs(.Scope(.Pinned(s))))
+            if binding_port(s) != 0 {
+                log_chip(mut v, "binding", "Ports  /  ${binding_port(s)}", false, .Binding(s))
+            }
+        }
+        v.col("entries", ui.Box { gap: 3.0 }) { mut v =>
+            message_rows(mut v, id, log_rows(id, minute, .Some(s), LogsState {}), .None, compact, true)
+        }
+    }
+}
+
+fn log_input(move value: str) -> Msg { .Logs(.Text(log_text(value))) }
+
+fn log_histogram(mut v: ui.View<Msg>, id: u64, l: LogsState, minute: u64) {
+    let info = v.style(ui.Style { bg: .Some(cyan()) })
+    let warning = v.style(ui.Style { bg: .Some(layer_color(3)) })
+    let selected = v.style(ui.Style { bg: .Some(slate()), pressed_border: .Some(cyan()), border_w: 1.0 })
+    let normal = v.style(ui.Style { bg: .Some(graphite()), hover_bg: .Some(slate()), pressed_border: .Some(cyan()), border_w: 1.0 })
+    v.row("buckets", ui.Box { gap: 2.0 }) { mut v =>
+        for t in 17..33u64 {
+            let c = log_bucket(id, t, minute)
+            let chosen = l.minute == .Some(t)
+            v.col_ix(t, ui.Box { style: if chosen { selected } else { normal }, align: .Center, h: .Fixed(60.0) }) { mut v =>
+                v.on_click(.Logs(.Minute(t)))
+                v.space()
+                if c.warnings > 0 { v.rect("warnings", ui.Box { style: warning, w: .Fixed(12.0), h: .Fixed(c.warnings.to_f32() * 9.0) }) }
+                if c.info > 0 { v.rect("info", ui.Box { style: info, w: .Fixed(12.0), h: .Fixed(c.info.to_f32() * 9.0) }) }
+                label(mut v, "tick", "$t", if chosen { cyan() } else { muted() }, 11.0)
+            }
+        }
+    }
+}
+
+fn log_stream(mut v: ui.View<Msg>, id: u64, l: LogsState, minute: u64, compact: bool) {
+    let rows = log_rows(id, minute, .None, l)
+    let all = log_rows(id, minute, .None, LogsState {})
+    v.row("legend", ui.Box { gap: 10.0 }) { mut v =>
+        label(mut v, "scope", "Device through 14:$minute   /   ${all.len()} messages", muted(), 13.0)
+        label(mut v, "info", "Info", cyan(), 13.0)
+        label(mut v, "warning", "Warning", layer_color(3), 13.0)
+    }
+    log_histogram(mut v, id, l, minute)
+    v.field("search", "Service or message", log_term(l.term), ui.FieldSpec {}, log_input)
+    v.row("filters", ui.Box { gap: 6.0, align: .Center }) { mut v =>
+        log_chip(mut v, "warnings", "Warnings", l.warnings, .Logs(.Warnings))
+        log_chip(mut v, "clear", "Clear", false, .Logs(.Clear))
+        if l.minute is .Some(m) { label(mut v, "filter", "14:$m", cyan(), 13.0) }
+        label(mut v, "hits", "${rows.len()} results", snow(), 13.0)
+    }
+    message_rows(mut v, id, rows, .None, compact, true)
+}
+
+fn logs_view(mut v: ui.View<Msg>, id: u64, l: LogsState, minute: u64, selected: u64, companion: bool, compact: bool) {
+    if service_count(id) == 0 {
+        label(mut v, "absent", "No service reports for this device.", muted(), 13.0)
+        return
+    }
+    if companion {
+        log_companion(mut v, id, l, minute, selected, compact)
+        return
+    }
+    log_summary(mut v, id, minute)
+    if l.nearby is .Some(i) {
+        log_chip(mut v, "return", "<   Return to results", false, .Logs(.Return))
+        label(mut v, "anchor", "Nearby messages   /   All services", cyan(), 13.0)
+        message_rows(mut v, id, log_rows(id, minute, .None, l), .Some(i), compact, false)
+        return
+    }
+    v.row("views", ui.Box { gap: 6.0 }) { mut v =>
+        log_chip(mut v, "changes", "Changes", l.view == .Changes, .Logs(.View(.Changes)))
+        log_chip(mut v, "roster", "By service", l.view == .Roster, .Logs(.View(.Roster)))
+        log_chip(mut v, "stream", "Log stream", l.view == .Stream, .Logs(.View(.Stream)))
+    }
+    label(mut v, "hint", "Select a message to review its time.", muted(), 12.0)
+    match l.view {
+        .Changes => change_groups(mut v, id, l, minute, compact)
+        .Roster => service_roster(mut v, id, l, minute, compact)
+        .Stream => log_stream(mut v, id, l, minute, compact)
+    }
+}

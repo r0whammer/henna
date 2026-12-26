@@ -1,0 +1,41 @@
+namespace henna
+
+// The cursor identifies a precise event. Each pane resolves its containing
+// report minute independently. Unlinking freezes the displayed reference.
+@derive(Copy, Eq, Hash) struct ReviewState {
+    active: bool = false, owner: u64 = 0, event: u64 = 0,
+    ports: u64 = 31, traffic: u64 = 31,
+    ports_linked: bool = false, traffic_linked: bool = false
+}
+
+@derive(Copy, Eq) enum ReviewAction {
+    Event(u64), Link(bool), Minute(bool, u64), Close
+}
+
+fn start_review(mut r: ReviewState, id: u64, event: u64, minute: u64) {
+    if !review_minute(minute) || event >= event_count(id) { return }
+    r = ReviewState { active: true, owner: id, event: event, ports: minute, traffic: minute }
+}
+
+fn change_review(mut r: ReviewState, id: u64, a: ReviewAction) {
+    if !r.active || r.owner != id { return }
+    match a {
+        .Close => { r = ReviewState {}; return }
+        .Event(e) => {
+            if e >= event_count(id) { return }
+            r.event = e
+        }
+        .Link(traffic) => {
+            if traffic { r.traffic_linked = !r.traffic_linked }
+            else { r.ports_linked = !r.ports_linked }
+        }
+        .Minute(traffic, minute) => {
+            if !review_minute(minute) { return }
+            if traffic && !r.traffic_linked { r.traffic = minute }
+            if !traffic && !r.ports_linked { r.ports = minute }
+        }
+    }
+    let minute = event_minute(id, r.event)
+    if r.ports_linked { r.ports = minute }
+    if r.traffic_linked { r.traffic = minute }
+}

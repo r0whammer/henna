@@ -1,0 +1,197 @@
+namespace henna
+
+@derive(Copy, Eq) enum HarborAction {
+    Enter, Studio, Reset, Tab(TabAction), Find, Query(LogText), More(bool), Services, Ports, Back, Split(SplitAction)
+}
+@derive(Copy, Eq) enum SplitAction { Swap, Rotate, Height(bool), Width(bool), Show(u64), Hide(u64), Max(u64) }
+
+@derive(Copy, Eq, Hash) struct StackLayout {
+    order: [u64; 3] = [0,1,2], open: [bool; 3] = [true,true,true],
+    focus: u64 = 0, height: u64 = 5, width: u64 = 5, maximized: bool = false
+}
+
+fn adjust_share(n: u64, grow: bool) -> u64 {
+    if grow && n < 7 { n + 1 } else if !grow && n > 3 { n - 1 } else { n }
+}
+
+// Companion has two slots. Review has a top slot and a lower pair.
+fn split_action(mut l: StackLayout, a: SplitAction, count: u64) requires count == 2 || count == 3 {
+    match a {
+        .Height(grow) => l.height = adjust_share(l.height, grow)
+        .Width(grow) => { if count == 3 { l.width = adjust_share(l.width, grow) } }
+        .Swap => {
+            let tmp = l.order[count - 1]
+            l.order[count - 1] = l.order[count - 2]
+            l.order[count - 2] = tmp
+        }
+        .Rotate => {
+            let tmp = l.order[0]
+            for i in 1..count { l.order[i - 1] = l.order[i] }
+            l.order[count - 1] = tmp
+        }
+        .Show(i) => {
+            if i >= count { return }
+            l.open[i] = true
+            l.focus = i
+            l.maximized = false
+        }
+        .Max(i) => {
+            if i >= count || !l.open[i] { return }
+            l.maximized = !l.maximized || l.focus != i
+            l.focus = i
+        }
+        .Hide(i) => {
+            if i >= count || !l.open[i] { return }
+            for j in 0..count {
+                if i != j && l.open[j] {
+                    l.open[i] = false
+                    if l.focus == i { l.focus = j; l.maximized = false }
+                    return
+                }
+            }
+        }
+    }
+}
+
+@derive(Copy, Eq) struct DeviceCase {
+    ports: PortsState = PortsState {}, logs: LogsState = LogsState {}, minute: u64 = 31,
+    services: bool = false, from_logs: bool = false, review: ReviewState = ReviewState {},
+    origin: u64 = 0,
+    pair: StackLayout = StackLayout { height: 6 }, triple: StackLayout = StackLayout { height: 3 },
+    prior: StackLayout = StackLayout {}, prior_ports: PortsState = PortsState {}
+}
+
+fn new_case(id: u64) -> DeviceCase {
+    DeviceCase { minute: if id == 1 { 32 } else { 31 }, ports: PortsState { selected: if id == 0 { 1 } else { 0 } } }
+}
+
+fn harbor_start() -> Desk {
+    let d = Desk { harbor: true }
+    arrange(mut d.fleet, .Open(0))
+    for id in 0..6u64 { d.cases[id] = new_case(id) }
+    d
+}
+
+// A book holds bounded working slots. Only open slots own an inventory ID.
+fn fleet_slot(d: Desk, id: u64) -> Option<u64> {
+    let used = [false,false,false,false,false,false]
+    for g in d.fleet.groups {
+        for j in 0..g.count {
+            let slot = g.ids[j]
+            if d.owners[slot] == id { return .Some(slot) }
+            used[slot] = true
+        }
+    }
+    if id < 6 && !used[id] { return .Some(id) }
+    for slot in 0..6u64 { if !used[slot] { return .Some(slot) } }
+    .None
+}
+
+fn investigate(mut d: Desk, msg: Msg) {
+    if msg == .Harbor(.Enter) {
+        if d.current.replay.active { return }
+        d.harbor = true
+        if focused(d.fleet) == 6 { arrange(mut d.fleet, .Open(0)) }
+        return
+    }
+    if !d.harbor { return }
+    let current = focused(d.fleet)
+    if msg == .Harbor(.Reset) {
+        let fresh = harbor_start()
+        d.cases = fresh.cases
+        d.fleet = fresh.fleet
+        d.owners = fresh.owners
+        d.skip = 0
+        d.full = false
+        d.finding = false
+        d.query = LogText {}
+        d.matches = Vec.new<u64>()
+        return
+    }
+    if msg == .Harbor(.Studio) { d.harbor = false; return }
+    if msg == .Harbor(.Find) {
+        d.finding = !d.finding
+        d.query = LogText {}
+        d.skip = 0
+        d.full = false
+        d.matches = harbor_hits("", 0)
+        return
+    }
+    if msg is .Harbor(.Query(q)) {
+        if d.finding && d.query != q {
+            d.query = q
+            d.skip = 0
+            d.matches = harbor_hits(log_term(q), 0)
+        }
+        return
+    }
+    if msg is .Harbor(.More(forward)) {
+        if d.finding {
+            if forward && d.matches.len() > 12 { d.skip += 12 }
+            if !forward && d.skip >= 12 { d.skip -= 12 }
+            d.matches = harbor_hits(log_term(d.query), d.skip)
+        }
+        return
+    }
+    if msg is .Harbor(.Tab(a)) {
+        if a is .Open(i) {
+            if i >= 5120 { return }
+            if fleet_slot(d, i) is .Some(slot) {
+                if d.owners[slot] != i { d.cases[slot] = new_case(i); d.owners[slot] = i }
+                arrange(mut d.fleet, .Open(slot))
+            } else { d.full = true; return }
+        } else {
+            if a == .Close && current < 6 {
+                d.owners[current] = current
+                d.cases[current] = new_case(current)
+            }
+            arrange(mut d.fleet, a)
+        }
+        d.full = false
+        d.finding = false
+        return
+    }
+    if current >= 6 || d.finding { return }
+    let id = d.owners[current]
+    let c = d.cases[current]
+    if c.review.active {
+        if msg is .Seek(a) {
+            change_review(mut c.review, id, a)
+            if !c.review.active { c.ports = c.prior_ports }
+        }
+        if msg is .Harbor(.Split(a)) { split_action(mut c.triple, a, 3) }
+    } else {
+        if msg is .Report(m) { if m >= 17 && m <= 32 { c.minute = m } }
+        if msg is .Logs(a) { change_logs(mut c.logs, a) }
+        if msg is .Review(e) {
+            if e >= event_count(id) || event_minute(id, e) > c.minute { return }
+            c.origin = e
+            c.prior_ports = c.ports
+            start_review(mut c.review, id, e, c.minute)
+        }
+        if msg is .Harbor(.Split(a)) { split_action(mut c.pair, a, 2) }
+        if msg == .Harbor(.Services) || msg == .Harbor(.Back) {
+            if c.from_logs { c.pair = c.prior }
+            if msg == .Harbor(.Services) && !c.services { change_logs(mut c.logs, .View(.Changes)) }
+            c.services = true
+            c.from_logs = false
+        }
+        if msg == .Harbor(.Ports) {
+            c.services = false
+            split_action(mut c.pair, .Show(0), 2)
+        }
+        if msg is .Binding(slot) {
+            if slot < service_count(id) && binding_port(slot) != 0 {
+                if c.services { c.prior = c.pair; c.from_logs = true }
+                c.services = false
+                split_action(mut c.pair, .Show(0), 2)
+                change_ports(mut c.ports, .Select(slot))
+            }
+        }
+    }
+    if msg is .Ports(a) {
+        if a is .Select(slot) { if !port_slots(id).contains(slot) { return } }
+        change_ports(mut c.ports, a)
+    }
+    d.cases[current] = c
+}

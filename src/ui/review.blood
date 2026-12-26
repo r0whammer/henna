@@ -1,0 +1,103 @@
+namespace henna
+
+fn event_view(mut v: ui.View<Msg>, id: u64, r: ReviewState, compact: bool) {
+    if !r.active || r.owner != id || r.event >= event_count(id) { return }
+    let selected = service_message(id, r.event)
+    let service = selected.service
+    v.row("cursor", ui.Box { align: .Center, gap: 5.0 }) { mut v =>
+        label(mut v, "position", "Event ${r.event + 1} / ${event_count(id)}", cyan(), 14.0)
+        if r.event > 0 { report_button(mut v, "previous", if compact { "<" } else { "Previous" }, .Seek(.Event(r.event - 1)), false) }
+        if r.event + 1 < event_count(id) { report_button(mut v, "next", if compact { ">" } else { "Next" }, .Seek(.Event(r.event + 1)), false) }
+        v.space()
+        match service_running(id, service, selected.minute) {
+            .Some(running) => label(mut v, "state", if running { "Running" } else { "Stopped" }, if running { mint() } else { crimson() }, 13.0)
+            .None => label(mut v, "unknown", "No report", muted(), 13.0)
+        }
+    }
+    label(mut v, "message", event_label(id, r.event), if selected.warning { crimson() } else { snow() }, 14.0)
+    v.row("related", ui.Box { gap: 4.0, align: .Center }) { mut v =>
+        if !compact { label(mut v, "scope", "Same service", muted(), 12.0) }
+        for e in 0..event_count(id) {
+            let message = service_message(id, e)
+            if message.service == service {
+                report_button(mut v, "event-$e", message_time(message), .Seek(.Event(e)), e == r.event)
+            }
+        }
+    }
+}
+
+fn link_controls(mut v: ui.View<Msg>, r: ReviewState, traffic: bool) {
+    let minute = if traffic { r.traffic } else { r.ports }
+    let linked = if traffic { r.traffic_linked } else { r.ports_linked }
+    v.row(if traffic { "traffic-time" } else { "ports-time" }, ui.Box { align: .Center, gap: 5.0 }) { mut v =>
+        label(mut v, "reference", port_time(minute), if linked { cyan() } else { snow() }, 15.0)
+        report_button(mut v, "link", if linked { "Unlink" } else { "Link" }, .Seek(.Link(traffic)), linked)
+        if linked {
+            label(mut v, "linked", "Following event", cyan(), 12.0)
+        } else {
+            if minute > 17 { report_button(mut v, "earlier", "-1m", .Seek(.Minute(traffic, minute - 1)), false) }
+            if minute < 32 { report_button(mut v, "later", "+1m", .Seek(.Minute(traffic, minute + 1)), false) }
+        }
+    }
+}
+
+fn directional_line(mut c: ui.canvas.Ctx, totals: Vec<MinuteTotal>, dx: f32, down: bool, at: u64) {
+    let color = if down { cyan() } else { violet() }
+    let previous = point(0.0, 0.0)
+    for i in 0..totals.len() {
+        let rate_now = totals[i]
+        if !rate_now.reported { continue }
+        let kbps = if down { rate_now.down } else { rate_now.up }
+        let x = (i.to_f32() + 0.5) * dx
+        let y = 100.0 - kbps.to_f32() / 80.0
+        let here = point(x, y)
+        if i > 0 && totals[i - 1].reported {
+            c.line(previous, here, ui.canvas.StrokeStyle { ink: color, width: 2.0 })
+        }
+        let radius: f32 = if at == i { 3.0 } else { 1.5 }
+        c.line(point(x - radius, y), point(x + radius, y), ui.canvas.StrokeStyle { ink: color, width: radius * 2.0 })
+        previous = here
+    }
+}
+
+fn directional_view(mut v: ui.View<Msg>, id: u64, minute: u64, width: f32) {
+    if !review_minute(minute) { return }
+    let totals = directional_window(harbor_samples(), harbor_key(id))
+    let at = minute - 17
+    let now = totals[at]
+    v.row("rates", ui.Box { align: .Center, gap: 8.0 }) { mut v =>
+        if now.reported {
+            label(mut v, "down", "Down ${now.down} kbps", cyan(), 13.0)
+            label(mut v, "up", "Up ${now.up} kbps", violet(), 13.0)
+        } else {
+            label(mut v, "gap", "No report at ${port_time(minute)}", muted(), 13.0)
+        }
+    }
+    let w = if width > 40.0 { width - 8.0 } else { 32.0 }
+    let dx = w / 16.0
+    v.canvas("directional", ui.Size { w: w, h: 105.0 }) { mut c, _time =>
+        for j in 0..5u64 {
+            let y = j.to_f32() * 25.0
+            c.line(point(0.0, y), point(w, y), ui.canvas.StrokeStyle { ink: slate() })
+        }
+        for i in 0..16u64 {
+            let x = (i.to_f32() + 0.5) * dx
+            if !totals[i].reported {
+                c.line(point(x, 0.0), point(x, 100.0), ui.canvas.StrokeStyle { ink: slate().with_alpha(0.7), width: dx - 1.0 })
+            }
+            if i == at {
+                c.line(point(x, 0.0), point(x, 103.0), ui.canvas.StrokeStyle { ink: snow(), width: 1.5 })
+            }
+        }
+        directional_line(mut c, totals, dx, true, at)
+        directional_line(mut c, totals, dx, false, at)
+    }
+    v.row("axis", ui.Box { w: .Fixed(w) }) { mut v =>
+        label(mut v, "first", "14:17", muted(), 12.0)
+        v.space()
+        label(mut v, "scope", "Device total", snow(), 12.0)
+        v.space()
+        label(mut v, "last", "14:32", muted(), 12.0)
+    }
+    label(mut v, "scale", "2,000 kbps / division   ·   Shaded gaps", muted(), 12.0)
+}

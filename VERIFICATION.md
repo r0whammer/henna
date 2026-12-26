@@ -26,6 +26,50 @@ language`, `blood guide testing` and `blood guide effects`.
 
 ## Risk and current evidence
 
+### Harbor workspace (#7, #31–33, #44–45, #48–51)
+
+The default scene now opens the Harbor camera. Studio LAN remains a
+separate simulation. The inventory is trusted in-memory data. No profile
+store, import or live source is attached to this session. Reset replaces
+only Harbor's working set. See [ports and report time](docs/ports.md),
+[services and logs](docs/logs.md) and [linked review and rates](docs/review.md)
+for the component contracts, generated cases and trusted boundaries.
+
+The [integration tests](tests/harbor_test.blood) enumerate both the six
+project entries and all 5,120 inventory keys. Seed 44 samples 256 sparse
+scans in forward or reverse order with overlapping local event IDs. Only
+the owner may supply a message. Named cases check a full working set,
+reusing a retired slot and restoring a review after switching groups.
+The search page has twelve rows and one lookahead. The first invalid
+inventory ID must leave the active device unchanged.
+
+Two finite models apply the production split reducer to each permutation
+of two or three panes, nonempty visible subsets, visible focus, maximize
+and restore, and shares from 30 to 70 percent in steps of ten. The pair
+has one adjustable share. The triple has two. Every reachable layout
+must keep each tool exactly once and allow each tool to reopen with focus.
+The required closed graphs have 80 states and 960 edges for the pair,
+3,600 states and 54,000 edges for the triple. The model excludes pixel
+geometry, scroll, tab switching and report times. Review links have their
+own finite domain. These checks do not prove unbounded UI behavior.
+
+Native scenes exercise activation, keyboard focus after hiding a pane,
+moving tabs, restoring filters and resizing from 1120 × 760 to 480 × 640.
+The separate hardware notes below predate this shell. Live Windows focus
+and scaling at high DPI and exact scroll offsets after replacing a view
+remain unverified. Closing review requests focus on the original message.
+The integrated scene checks that focus after a device switch and resize.
+
+The selection model crossed the timing review threshold during integration.
+With verdict reuse disabled, an isolated run took 4.76 s in the changed
+tree and 5.27 s in a temporary archive of the baseline at cf74e0f.
+These individual measurements show host variability and provide no
+speedup claim. Both runs retain the complete Studio domain. The finder
+caches the current page between input changes to avoid repeating a full
+inventory scan during redraw.
+
+### Studio LAN and offline data
+
 | Tier | Guarantee | Evidence and boundary |
 | --- | --- | --- |
 | 1 · Presentation | Navigation, layout, chart and animation changes keep controls usable | Native fake-shell scenes at 1120 and 480 points exercise pointer, Tab, Enter, Space and Capture arrow keys. A Windows hardware pass at 96 DPI covered Overview through Capture, compact resize and the 480 × 640 minimum size. Compare headless renders for visual changes. The hardware pass predates device tabs and docked panes. |
