@@ -172,6 +172,13 @@ The native build and 1120 × 760 headless Overview render passed. Compared
 with preview.png, the existing projects sidebar, replay header and focus
 ring are visible. Live hardware input was not retested.
 
+After integrating #13–15 and #19, the uncached selection graph alone
+took 2.498 s before #11 and 5.329 s after it on the same host. The full
+integrated suite executed all 45 tests successfully with verdict reuse
+disabled (7.565 s for the graph). These single runs suggest a regression
+and do not isolate hashing costs from other work. The native Overview
+render matched the pre-#11 integration render byte for byte.
+
 ### Device panes (#29)
 
 Layout edits must preserve device and record identity. A single slot per
