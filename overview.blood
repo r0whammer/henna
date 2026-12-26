@@ -1,0 +1,94 @@
+namespace vein
+
+fn point(x: f32, y: f32) -> ui.canvas.Pt { ui.canvas.Pt { x: x, y: y } }
+
+fn series(mut c: ui.canvas.Ctx, w: f32, start: u64, incoming: bool) {
+    let color = if incoming { cyan() } else { violet() }
+    let tint = color.with_alpha(0.09)
+    let dx = w / (30u64 - start).to_f32()
+    for i in start..30u64 {
+        let x = (i - start).to_f32() * dx
+        let a = point(x, 140.0 - sample(i, incoming).to_f32() * 0.35)
+        let b = point(x + dx, 140.0 - sample(i + 1, incoming).to_f32() * 0.35)
+        c.tri(a, b, point(x, 140.0), tint, tint, ui.Color.clear(), 0u32)
+        c.tri(b, point(x + dx, 140.0), point(x, 140.0), tint, ui.Color.clear(), ui.Color.clear(), 0u32)
+        c.line(a, b, ui.canvas.StrokeStyle { ink: color, width: 2.2 })
+    }
+}
+
+fn metric(mut v: ui.View<Msg>, title: str, value: str, color: ui.Color) {
+    v.col(title, ui.Box { gap: 4.0 }) { mut v =>
+        label(mut v, "title", title, muted(), 13.0)
+        label(mut v, "value", value, color, 21.0)
+    }
+}
+
+fn overview(s: State, mut v: ui.View<Msg>, width: f32) {
+    let card = panel(mut v)
+    let w = if width > 100.0 { width - 48.0 } else { 52.0 }
+    let start = if s.short { 20u64 } else { 0u64 }
+    v.col("history", card) { mut v =>
+        v.row("top", ui.Box { align: .Center }) { mut v =>
+            label(mut v, "title", "Bandwidth", snow(), 18.0)
+            v.space()
+            action(mut v, "range", if s.short { "Last 5 min" } else { "Last 15 min" }, .Range)
+        }
+        v.row("rates", ui.Box {}) { mut v =>
+            metric(mut v, "Download", rate(total(true)), cyan())
+            metric(mut v, "Upload", rate(total(false)), violet())
+            if width >= 500.0 { metric(mut v, "Active devices", "${device_count()}", snow()) }
+            if width >= 660.0 { metric(mut v, "Gateway", "Healthy", mint()) }
+        }
+        v.canvas("graph", ui.Size { w: w, h: 142.0 }) { mut c, _time =>
+            for j in 0..5u64 {
+                let y = j.to_f32() * 35.0
+                c.line(point(0.0, y), point(w, y), ui.canvas.StrokeStyle { ink: slate() })
+            }
+            series(mut c, w, start, true)
+            series(mut c, w, start, false)
+        }
+        v.row("axis", ui.Box {}) { mut v =>
+            label(mut v, "start", if s.short { "5 min ago" } else { "15 min ago" }, muted(), 12.0)
+            v.space()
+            label(mut v, "scale", "10 Mbps per division", muted(), 12.0)
+            v.space()
+            label(mut v, "end", "Now", muted(), 12.0)
+        }
+    }
+    if width >= 720.0 {
+        v.row("summary", ui.Box { gap: 16.0 }) { mut v => summaries(mut v) }
+    } else {
+        v.col("summary", ui.Box { gap: 16.0 }) { mut v => summaries(mut v) }
+    }
+}
+
+fn summaries(mut v: ui.View<Msg>) {
+    let card = panel(mut v)
+    v.col("top", card) { mut v =>
+        v.row("title", ui.Box { align: .Center }) { mut v =>
+            label(mut v, "heading", "Top devices", snow(), 18.0)
+            v.space()
+            label(mut v, "all", "View all  >", cyan(), 13.0)
+            v.on_click(.Go(.Devices))
+        }
+        for i in 0..3u64 { device_row(mut v, i, false, .Profile(i)) }
+    }
+    v.col("activity", card) { mut v =>
+        label(mut v, "heading", "Recent activity", snow(), 18.0)
+        event(mut v, 2, "Video call started", "2 min")
+        event(mut v, 0, "Backup started", "7 min")
+        event(mut v, 1, "Streaming started", "12 min")
+    }
+}
+
+fn event(mut v: ui.View<Msg>, i: u64, title: str, age: str) {
+    let style = interactive(mut v, false)
+    v.row_ix(i, ui.Box { style: style, align: .Center }) { mut v =>
+        v.on_click(.Profile(i))
+        v.col("event", ui.Box { gap: 4.0 }) { mut v =>
+            label(mut v, "name", title, snow(), 15.0)
+            label(mut v, "device", device(i).name, muted(), 13.0)
+        }
+        label(mut v, "age", age, muted(), 13.0)
+    }
+}

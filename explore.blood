@@ -1,0 +1,91 @@
+namespace vein
+
+fn device_row(mut v: ui.View<Msg>, i: u64, active: bool, msg: Msg) {
+    let d = device(i)
+    let style = interactive(mut v, active)
+    v.row_ix(i, ui.Box { style: style, align: .Center }) { mut v =>
+        v.on_click(msg)
+        v.col("device", ui.Box { gap: 4.0 }) { mut v =>
+            label(mut v, "name", d.name, snow(), 15.0)
+            label(mut v, "address", "10.0.0.${24 + i}", muted(), 13.0)
+        }
+        label(mut v, "rate", rate(d.down + d.up), cyan(), 14.0)
+    }
+}
+
+
+fn explore(s: State, mut v: ui.View<Msg>, width: f32) {
+    if width >= 710.0 {
+        v.row("split", ui.Box { gap: 16.0 }) { mut v =>
+            inventory(s, mut v, 316.0)
+            detail(s, mut v)
+        }
+    } else {
+        detail(s, mut v)
+        inventory(s, mut v, width)
+    }
+}
+
+fn inventory(s: State, mut v: ui.View<Msg>, width: f32) {
+    let card = panel(mut v)
+    v.col("list", ui.Box { w: .Fixed(width), gap: 8.0, ..card }) { mut v =>
+        label(mut v, "title", "Active devices  /  ${device_count()}", snow(), 18.0)
+        label(mut v, "order", "By combined throughput", muted(), 13.0)
+        for i in 0..device_count() {
+            device_row(mut v, i, s.selected == i, .Pick(i))
+        }
+    }
+}
+
+fn detail(s: State, mut v: ui.View<Msg>) {
+    let i = s.selected
+    let d = device(i)
+    let card = panel(mut v)
+    v.col("detail", card) { mut v =>
+        label(mut v, "name", d.name, snow(), 22.0)
+        label(mut v, "local", "10.0.0.${24 + i}    /    ${d.link}", muted(), 14.0)
+        if s.page == .Devices {
+            v.row("rates", ui.Box {}) { mut v =>
+                metric(mut v, "Download", rate(d.down), cyan())
+                metric(mut v, "Upload", rate(d.up), violet())
+            }
+            label(mut v, "source", "Simulated profile  /  Studio LAN", mint(), 13.0)
+            label(mut v, "app", "Active application", muted(), 14.0)
+            action(mut v, "flow", "${d.app}   >", .Go(.Traffic))
+        } else {
+            label(mut v, "app", d.app, cyan(), 17.0)
+            label(mut v, "endpoint", "192.0.2.${8 + i}:${d.port}    /    TCP + TLS", muted(), 14.0)
+            if s.page == .Traffic {
+                label(mut v, "port", "Local port  ${51042 + i}", snow(), 15.0)
+                label(mut v, "privacy", "Encrypted application data", mint(), 14.0)
+                action(mut v, "inspect", "Inspect sample packet   >", .Go(.Capture))
+                action(mut v, "profile", "<   Device profile", .Go(.Devices))
+            } else {
+                packet(s, mut v)
+                action(mut v, "back", "<   Back to conversation", .Go(.Traffic))
+            }
+        }
+    }
+}
+
+fn layer(mut v: ui.View<Msg>, selected: u64, i: u64, name: str, span: str, explanation: str) {
+    let style = interactive(mut v, selected == i)
+    v.col_ix(i, ui.Box { style: style, gap: 8.0 }) { mut v =>
+        v.on_click(.Layer(i))
+        v.row("header", ui.Box {}) { mut v =>
+            label(mut v, "name", name, if i == selected { cyan() } else { snow() }, 15.0)
+            v.space()
+            label(mut v, "span", span, muted(), 13.0)
+        }
+        if i == selected { label(mut v, "info", explanation, snow(), 14.0) }
+    }
+}
+
+fn packet(s: State, mut v: ui.View<Msg>) {
+    label(mut v, "packet", "Packet #${1482 + s.selected}    /    1,514 bytes", snow(), 17.0)
+    label(mut v, "hint", "Select a layer to explore its byte range", muted(), 13.0)
+    layer(mut v, s.layer, 0, "Ethernet", "0 - 13", "Local delivery via the gateway")
+    layer(mut v, s.layer, 1, "IPv4", "14 - 33", "Routes data to 192.0.2.${8 + s.selected}")
+    layer(mut v, s.layer, 2, "TCP", "34 - 53", "ACK set  /  Port ${51042 + s.selected} to ${device(s.selected).port}")
+    layer(mut v, s.layer, 3, "TLS", "54 - 1513", "1,460 bytes of encrypted traffic")
+}

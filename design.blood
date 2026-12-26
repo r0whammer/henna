@@ -1,0 +1,34 @@
+namespace vein
+
+fn midnight() -> ui.Color { ui.Color.srgb(11, 13, 18, 1.0) }
+fn graphite() -> ui.Color { ui.Color.srgb(20, 24, 32, 1.0) }
+fn slate() -> ui.Color { ui.Color.srgb(36, 42, 53, 1.0) }
+fn crimson() -> ui.Color { ui.Color.srgb(244, 63, 94, 1.0) }
+fn mint() -> ui.Color { ui.Color.srgb(52, 211, 153, 1.0) }
+fn cyan() -> ui.Color { ui.Color.srgb(34, 211, 238, 1.0) }
+fn violet() -> ui.Color { ui.Color.srgb(167, 139, 250, 1.0) }
+fn snow() -> ui.Color { ui.Color.srgb(241, 245, 249, 1.0) }
+fn muted() -> ui.Color { ui.Color.srgb(158, 170, 191, 1.0) }
+
+fn label(mut v: ui.View<Msg>, key: str, value: str, c: ui.Color, size: f32) {
+    let ink = v.style(ui.Style { color: .Some(c), font: ui.Font.sized(size, 0u8) })
+    v.text(key, value, ink)
+}
+
+fn panel(mut v: ui.View<Msg>) -> ui.Box {
+    let style = v.style(ui.Style { bg: .Some(graphite()), radius: 12.0, pad: ui.Insets.all(20.0) })
+    ui.Box { style: style, gap: 14.0 }
+}
+
+fn interactive(mut v: ui.View<Msg>, active: bool) -> ui.StyleId {
+    let fill = if active { slate() } else { graphite() }
+    v.style(ui.Style { bg: .Some(fill), hover_bg: .Some(ui.Color.srgb(46, 53, 68, 1.0)), radius: 7.0, pad: ui.Insets.all(10.0), animate: true })
+}
+
+fn action(mut v: ui.View<Msg>, key: str, title: str, msg: Msg) {
+    let style = interactive(mut v, true)
+    v.row(key, ui.Box { style: style, w: .Hug }) { mut v =>
+        v.on_click(msg)
+        label(mut v, "title", title, snow(), 14.0)
+    }
+}

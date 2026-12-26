@@ -1,0 +1,68 @@
+namespace vein
+
+fn heading(page: Page) -> str {
+    match page {
+        .Overview => "Overview"
+        .Devices => "Devices"
+        .Traffic => "Traffic"
+        .Capture => "Capture"
+    }
+}
+
+fn tab(mut v: ui.View<Msg>, page: Page, active: Page) {
+    let style = interactive(mut v, page == active)
+    let title = heading(page)
+    v.row(title, ui.Box { style: style, w: .Fill }) { mut v =>
+        v.on_click(.Go(page))
+        label(mut v, "label", title, if page == active { snow() } else { muted() }, 14.0)
+    }
+}
+
+fn tabs(mut v: ui.View<Msg>, page: Page) {
+    tab(mut v, .Overview, page)
+    tab(mut v, .Devices, page)
+    tab(mut v, .Traffic, page)
+    tab(mut v, .Capture, page)
+}
+
+fn draw(s: State, mut v: ui.View<Msg>) {
+    let width = v.width()
+    let wide = width >= 900.0
+    let pad: f32 = if wide { 26.0 } else { 14.0 }
+    let content = width - pad * 2.0 - (if wide { 184.0 } else { 0.0 })
+    let root = v.style(ui.Style { bg: .Some(midnight()) })
+    let rail = v.style(ui.Style { bg: .Some(graphite()), pad: ui.Insets.all(16.0) })
+    v.row("root", ui.Box { style: root, h: .Fill }) { mut v =>
+        if wide {
+            v.col("nav", ui.Box { style: rail, w: .Fixed(184.0), h: .Fill, gap: 8.0 }) { mut v =>
+                label(mut v, "logo", "vein", crimson(), 32.0)
+                v.col("links", ui.Box { gap: 5.0, pad: ui.Insets.xy(0.0, 28.0) }) { mut v =>
+                    tabs(mut v, s.page)
+                }
+                v.space()
+                label(mut v, "network", "Studio LAN", snow(), 15.0)
+                label(mut v, "mode", "Simulated data", muted(), 13.0)
+            }
+        }
+        v.col("main", ui.Box { h: .Fill, gap: 16.0, pad: ui.Insets.all(pad) }) { mut v =>
+            if !wide {
+                v.row("tabs", ui.Box { gap: 4.0 }) { mut v => tabs(mut v, s.page) }
+            }
+            v.row("header", ui.Box { align: .Center, gap: 8.0 }) { mut v =>
+                label(mut v, "title", heading(s.page), snow(), 26.0)
+                v.space()
+                if wide {
+                    label(mut v, "mode", "SIMULATION", muted(), 12.0)
+                } else {
+                    label(mut v, "mode", "Studio LAN  /  Demo", muted(), 13.0)
+                }
+            }
+            // A compact selection should reveal the detail above the inventory.
+            let scroll_key = if content < 710.0 && s.page != .Overview { "${heading(s.page)}-${s.selected}" } else { heading(s.page) }
+            v.scroll(scroll_key, ui.Box { h: .Fill, gap: 16.0 }) { mut v =>
+                if s.page == .Overview { overview(s, mut v, content) }
+                else { explore(s, mut v, content) }
+            }
+        }
+    }
+}

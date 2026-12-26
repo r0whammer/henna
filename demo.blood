@@ -1,0 +1,52 @@
+namespace vein
+
+// One flow per device. Rates are tenths of a megabit per second.
+struct Device {
+    name: str, link: str, app: str, port: u64, down: u64, up: u64
+}
+
+fn device_count() -> u64 { 6 }
+
+fn device(i: u64) -> Device {
+    match i {
+        0 => Device { name: "Studio PC", link: "Ethernet", app: "Cloud backup", port: 443, down: 16, up: 278 }
+        1 => Device { name: "Living room TV", link: "Wi-Fi 5", app: "Video stream", port: 443, down: 182, up: 4 }
+        2 => Device { name: "Office laptop", link: "Wi-Fi 6", app: "Video call", port: 443, down: 42, up: 26 }
+        3 => Device { name: "Kitchen speaker", link: "Wi-Fi 5", app: "Music stream", port: 443, down: 3, up: 1 }
+        4 => Device { name: "Phone", link: "Wi-Fi 6", app: "Mail sync", port: 993, down: 2, up: 1 }
+        _ => Device { name: "Hall thermostat", link: "Wi-Fi 4", app: "Status update", port: 8883, down: 1, up: 1 }
+    }
+}
+
+fn rate(n: u64) -> str { "${n / 10}.${n % 10} Mbps" }
+
+fn total(incoming: bool) -> u64 {
+    let n = 0u64
+    for i in 0..device_count() {
+        let d = device(i)
+        n += if incoming { d.down } else { d.up }
+    }
+    n
+}
+
+// Half-minute samples, oldest first. The backup begins seven minutes ago.
+fn sample(i: u64, incoming: bool) -> u64 {
+    if i == 30 { return total(incoming) }
+    if incoming {
+        let base = if i < 6 { 54u64 } else if i < 12 { 140u64 } else { 210u64 }
+        base + (i * 37 + i * i * 7) % 81
+    } else {
+        let base = if i < 16 { 12u64 } else { 254u64 }
+        base + (i * 23 + i * i) % (if i < 16 { 24u64 } else { 89u64 })
+    }
+}
+
+test "current samples agree with inventory" {
+    assert sample(30, true) == 246
+    assert sample(30, false) == 311
+    assert rate(3) == "0.3 Mbps"
+    for i in 0..31u64 {
+        assert sample(i, true) <= 400
+        assert sample(i, false) <= 400
+    }
+}

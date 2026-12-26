@@ -1,0 +1,60 @@
+namespace vein
+
+test "changing device resets layer but returning to the same profile preserves it" {
+    let s = State { page: .Capture, selected: 2, layer: 3 }
+    update(mut s, .Profile(2))
+    assert s.page == .Devices
+    assert s.layer == 3
+    update(mut s, .Pick(4))
+    assert s.layer == 0
+    assert device(s.selected).port == 993
+}
+
+test "overview through packet and back retains context" {
+    let s = State {}
+    let w = ui.Scene.open<Msg>(512, 1120.0, 760.0)
+    let sh = ui.FakeShell {}
+    let main = ui.key("root").child("main")
+    let overview = main.child("Overview")
+    let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw)
+    w.input_with(mut s, .Activate { id: overview.child("history").child("top").child("range") }, draw, on)
+    assert s.short
+    let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw)
+    w.input_with(mut s, .Activate { id: overview.child("summary").child("activity").index(2) }, draw, on)
+    assert s.selected == 2
+    assert s.page == .Devices
+    let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw)
+    let devices = main.child("Devices").child("split")
+    w.input_with(mut s, .Activate { id: devices.child("list").index(1) }, draw, on)
+    assert s.selected == 1
+    let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw)
+    w.input_with(mut s, .Activate { id: devices.child("detail").child("flow") }, draw, on)
+    assert s.page == .Traffic
+    let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw)
+    let flow = main.child("Traffic").child("split").child("detail")
+    w.input_with(mut s, .Activate { id: flow.child("inspect") }, draw, on)
+    assert s.page == .Capture
+    let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw)
+    let packet = main.child("Capture").child("split").child("detail")
+    w.input_with(mut s, .Activate { id: packet.index(3) }, draw, on)
+    assert s.layer == 3
+    let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw)
+    w.input_with(mut s, .Activate { id: packet.child("back") }, draw, on)
+    assert s.page == .Traffic
+    assert s.selected == 1
+    assert s.short
+}
+
+test "compact tabs open selected packet" {
+    let s = State { selected: 4 }
+    let w = ui.Scene.open<Msg>(512, 480.0, 740.0)
+    let sh = ui.FakeShell {}
+    let main = ui.key("root").child("main")
+    let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw)
+    w.input_with(mut s, .Activate { id: main.child("tabs").child("Capture") }, draw, on)
+    assert s.page == .Capture
+    let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw)
+    w.input_with(mut s, .Activate { id: main.child("Capture-4").child("detail").index(2) }, draw, on)
+    assert s.layer == 2
+    assert s.selected == 4
+}

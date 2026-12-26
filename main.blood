@@ -1,140 +1,34 @@
 namespace vein
 
-@derive(Copy, Eq) enum Msg { Studio, TV, Laptop, Inspect, Back }
-@derive(Copy) struct State { selected: u64 = 0, opened: bool = false }
+@derive(Copy, Eq) enum Page { Overview, Devices, Traffic, Capture }
+@derive(Copy, Eq) enum Msg { Go(Page), Pick(u64), Profile(u64), Layer(u64), Range }
+@derive(Copy) struct State {
+    page: Page = .Overview, selected: u64 = 0, layer: u64 = 0, short: bool = false
+}
 
-fn select_device(mut s: State, index: u64) {
-    s.selected = index
-    s.opened = false
+fn update(mut s: State, msg: Msg) {
+    match msg {
+        .Go(page) => s.page = page
+        .Pick(i) => {
+            if i < device_count() && i != s.selected {
+                s.selected = i
+                s.layer = 0
+            }
+        }
+        .Profile(i) => {
+            update(mut s, .Pick(i))
+            s.page = .Devices
+        }
+        .Layer(i) => s.layer = i
+        .Range => s.short = !s.short
+    }
 }
 
 fn on(mut s: State, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> {
-    match msg {
-        .Studio => select_device(mut s, 0)
-        .TV => select_device(mut s, 1)
-        .Laptop => select_device(mut s, 2)
-        .Inspect => s.opened = true
-        .Back => s.opened = false
-    }
+    update(mut s, msg)
     move cmds
 }
 
-fn name(i: u64) -> str {
-    if i == 0 { "Studio PC" } else if i == 1 { "Living room TV" } else { "Office laptop" }
-}
-
-fn rate(i: u64) -> str {
-    if i == 0 { "42.6 Mbps" } else if i == 1 { "5.4 Mbps" } else { "0.2 Mbps" }
-}
-
-fn ink(c: ui.Color, size: f32) -> ui.Style {
-    ui.Style { color: .Some(c), font: ui.Font.sized(size, 0u8) }
-}
-
-fn draw(s: State, mut v: ui.View<Msg>) {
-    let t = ui.Theme.dark()
-    let rose = ui.Color.srgb(255, 95, 122, 1.0)
-    let aqua = ui.Color.srgb(89, 218, 205, 1.0)
-    let dim = ui.Color.srgb(165, 178, 201, 1.0)
-    let surface = ui.Color.srgb(24, 30, 43, 1.0)
-    let root = v.style(ui.Style { bg: .Some(ui.Color.srgb(12, 16, 25, 1.0)), pad: ui.Insets.all(26.0) })
-    let card = v.style(ui.Style { bg: .Some(surface), radius: 14.0, pad: ui.Insets.all(20.0) })
-    let title = v.style(ink(t.text, 21.0))
-    let small = v.style(ink(dim, 13.0))
-    let live = v.style(ink(aqua, 14.0))
-    let brand = v.style(ink(rose, 26.0))
-    let big = v.style(ink(t.text, 32.0))
-    let i = s.selected
-    v.col("root", ui.Box { h: .Fill, gap: 18.0, style: root }) { mut v =>
-        v.row("header", ui.Box { align: .Center, gap: 22.0 }) { mut v =>
-            v.text("logo", "vein", brand)
-            v.text("network", "Studio LAN", title)
-            v.space()
-            v.text("status", "DEMO   /   Simulated traffic", small)
-        }
-        v.col("trend", ui.Box { gap: 10.0, style: card }) { mut v =>
-            v.text("period", "NETWORK TRAFFIC     /     LAST 15 MINUTES", small)
-            v.row("metrics", ui.Box { align: .Center, gap: 18.0 }) { mut v =>
-                v.text("total", "48.2 Mbps", big)
-                v.text("change", "Backup started 7 min ago", live)
-                v.space()
-                v.text("count", "3 active devices", small)
-            }
-            v.row("bars", ui.Box { h: .Fixed(80.0), gap: 4.0, align: .End }) { mut v =>
-                for j in 0..48u64 {
-                    let base: f32 = if j < 26 { 10.0 } else { 52.0 }
-                    let extra: f32 = if j % 5 == 0 { 21.0 } else if j % 3 == 0 { 13.0 } else { 3.0 }
-                    let c = if j < 26 { dim } else { aqua }
-                    let bar = v.style(ui.Style { bg: .Some(c), radius: 3.0 })
-                    v.col_ix(j, ui.Box { h: .Fixed(base + extra), style: bar }) { mut v => }
-                }
-            }
-            v.row("axis", ui.Box {}) { mut v =>
-                v.text("start", "15 min ago", small)
-                v.space()
-                v.text("end", "Now", small)
-            }
-        }
-        v.row("body", ui.Box { gap: 16.0, h: .Fill }) { mut v =>
-            v.col("devices", ui.Box { w: .Fixed(320.0), gap: 12.0, style: card, h: .Fill }) { mut v =>
-                v.text("heading", "Devices", title)
-                v.text("sort", "By current throughput", small)
-                for j in 0..3u64 {
-                    let fill = if j == i { ui.Color.srgb(46, 61, 79, 1.0) } else { surface }
-                    let item = v.style(ui.Style { bg: .Some(fill), hover_bg: .Some(ui.Color.srgb(54, 66, 84, 1.0)), radius: 9.0, pad: ui.Insets.all(12.0) })
-                    v.row_ix(j, ui.Box { style: item, align: .Center }) { mut v =>
-                        v.on_click(if j == 0 { Msg.Studio } else if j == 1 { Msg.TV } else { Msg.Laptop })
-                        v.col("identity", ui.Box { gap: 5.0 }) { mut v =>
-                            v.text("name", name(j), ui.StyleId.none())
-                            v.text("ip", "10.0.0.${24 + j}", small)
-                        }
-                        v.text("rate", rate(j), live)
-                    }
-                }
-            }
-            v.scroll("detail", ui.Box { gap: 14.0, style: card, h: .Fill }) { mut v =>
-                v.text("selected", name(i), title)
-                let activity = if i == 0 { "Cloud backup" } else if i == 1 { "Video stream" } else { "Mail sync" }
-                v.text("flow", "${activity}   /   ${rate(i)}", live)
-                let port: u64 = if i == 2 { 993 } else { 443 }
-                v.text("route", "10.0.0.${24 + i}:51042   ->   192.0.2.${8 + i}:${port}", small)
-                if s.opened {
-                    v.text("packet", "Packet #${1482 + i}    /    1,514 bytes", ui.StyleId.none())
-                    v.text("eth", "Ethernet     14 B     Local delivery", small)
-                    v.text("ip", "IPv4             20 B     Network addresses", small)
-                    v.text("tcp", "TCP             20 B     Port ${port}   /   ACK", small)
-                    v.text("tls", "TLS         1,460 B     Encrypted data", live)
-                    v.button("close", "Back to conversation", .Back)
-                } else {
-                    v.text("protocol", "TCP   /   TLS     Encrypted connection", small)
-                    v.button("inspect", "Inspect sample packet", .Inspect)
-                }
-            }
-        }
-    }
-}
-
 pub fn main() -> u8 {
-    provide { ui.WindowHost } { ui.run("Vein", 980.0, 780.0, State {}, draw, on) }
-}
-
-test "changing devices clears packet context" {
-    let s = State { opened: true }
-    select_device(mut s, 2)
-    assert !s.opened
-    assert name(s.selected) == "Office laptop"
-}
-
-test "inspector opens and returns to the same conversation" {
-    let s = State { selected: 1 }
-    let w = ui.Scene.open<Msg>(256, 980.0, 780.0)
-    let sh = ui.FakeShell {}
-    let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw)
-    let panel = ui.key("root").child("body").child("detail")
-    w.input_with(mut s, .Activate { id: panel.child("inspect") }, draw, on)
-    assert s.opened
-    let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw)
-    w.input_with(mut s, .Activate { id: panel.child("close") }, draw, on)
-    assert !s.opened
-    assert s.selected == 1
+    provide { ui.WindowHost } { ui.run("Vein", 1120.0, 760.0, State {}, draw, on) }
 }
