@@ -1,0 +1,150 @@
+namespace henna
+
+// Two opaque packet prefixes of four and five bytes, each originally nine.
+priv fn capture_fixture(ng: bool) -> Vec<u8> {
+    let b = std.bytes.Bytes.new()
+    if ng {
+        b.push_u32_be(0x0a0d0d0a)
+        b.push_u32_be(28)
+        b.push_u32_be(0x1a2b3c4d)
+        b.push_u32_be(0x00010000)
+        b.push_u32_be(0xffffffff)
+        b.push_u32_be(0xffffffff)
+        b.push_u32_be(28)
+        b.push_u32_be(1)
+        b.push_u32_be(20)
+        b.push_u32_be(0x00010000)
+        b.push_u32_be(8)
+        b.push_u32_be(20)
+    } else {
+        b.push_u32_be(0xa1b2c3d4)
+        b.push_u32_be(0x00020004)
+        b.push_u32_be(0)
+        b.push_u32_be(0)
+        b.push_u32_be(8)
+        b.push_u32_be(1)
+    }
+    for i in 0..2u64 {
+        let total = (36 + 4 * i).to_u32()
+        if ng {
+            b.push_u32_be(6)
+            b.push_u32_be(total)
+            b.push_u32_be(0)
+        }
+        b.push_u32_be(0)
+        b.push_u32_be(i.to_u32())
+        b.push_u32_be((4 + i).to_u32())
+        b.push_u32_be(9)
+        b.push_u32_be(0x12345678)
+        if i == 1 {
+            b.push_byte(0xab)
+            if ng {
+                b.push_byte(0)
+                b.push_u16_be(0)
+            }
+        }
+        if ng { b.push_u32_be(total) }
+    }
+    std.bytes.Bytes.into_vec(move b)
+}
+
+test "capture checks every PCAP and PCAPNG prefix including clean EOF" {
+    let p = capture_fixture(false)
+    assert p.len() == 65
+    for cut in 0..66u64 {
+        let expected: CaptureCheck = match cut {
+            24 => .Complete(0)
+            44 => .Complete(1)
+            65 => .Complete(2)
+            _ => .Truncated
+        }
+        assert check_capture(p[..cut]) == expected
+    }
+    let n = capture_fixture(true)
+    assert n.len() == 124
+    for cut in 0..125u64 {
+        let expected: CaptureCheck = match cut {
+            28 => .Complete(0)
+            48 => .Complete(0)
+            84 => .Complete(1)
+            124 => .Complete(2)
+            _ => .Truncated
+        }
+        assert check_capture(n[..cut]) == expected
+    }
+}
+
+test "capture rejects generated inconsistent lengths after a valid packet" {
+    verify.property(seed: 14, trials: 256) { mut t =>
+        let p = capture_fixture(false)
+        let n = capture_fixture(true)
+        let small = t.pick(5).to_u32()
+        let large = (9 + t.pick(4294967287)).to_u32()
+        p.put_u32_be(56, small)
+        n.put_u32_be(108, small)
+        let original = check_capture(p) == .BadLength && check_capture(n) == .BadLength
+        p.put_u32_be(56, 0xffffffff)
+        n.put_u32_be(108, 0xffffffff)
+        p.put_u32_be(52, large)
+        n.put_u32_be(104, large)
+        let snapshot = check_capture(p) == .BadLength && check_capture(n) == .BadLength
+        p.put_u32_be(16, 0xffffffff)
+        n.put_u32_be(40, 0)
+        let payload = check_capture(p) == .Truncated && check_capture(n) == .BadLength
+        n.put_u32_be(104, 5)
+        let wrong = t.draw<u32>()
+        n.put_u32_be(120, if wrong == 40 { 41 } else { wrong })
+        let trailer = check_capture(n) == .BadTrailer
+        n.put_u32_be(88, t.pick(32).to_u32())
+        original && snapshot && payload && trailer && check_capture(n) == .BadLength
+    }
+}
+
+test "capture enumerates final block lengths and packet size boundaries" {
+    let n = capture_fixture(true)
+    for size in 0..45u64 {
+        n.put_u32_be(88, size.to_u32())
+        let expected: CaptureCheck = match size {
+            32 => .BadTrailer
+            36 => .BadTrailer
+            40 => .Complete(2)
+            44 => .Truncated
+            _ => .BadLength
+        }
+        assert check_capture(n) == expected
+    }
+    n.put_u32_be(88, 40)
+    for snap in 0..11u64 {
+        n.put_u32_be(40, snap.to_u32())
+        for original in 0..11u64 {
+            n.put_u32_be(108, original.to_u32())
+            for size in 0..11u64 {
+                n.put_u32_be(104, size.to_u32())
+                // Exactly eight bytes before the trailer, at most three padding bytes.
+                let fits = size >= 5 && size <= 8 && size <= original && (snap == 0 || size <= snap)
+                let expected: CaptureCheck = if fits { .Complete(2) } else { .BadLength }
+                assert check_capture(n) == expected
+            }
+        }
+    }
+}
+
+test "capture minimal length regressions for short payload and block framing" {
+    let p = capture_fixture(false)
+    p.put_u32_be(32, 1)
+    assert check_capture(p[..40]) == .Truncated
+    p.put_u32_be(32, 0)
+    assert check_capture(p[..40]) == .Complete(1)
+    let n = capture_fixture(true)
+    n.put_u32_be(4, 0)
+    assert check_capture(n[..8]) == .BadLength
+    n.put_u32_be(4, 29)
+    assert check_capture(n[..8]) == .BadLength
+    n.put_u32_be(4, 0xfffffffc)
+    assert check_capture(n[..8]) == .Truncated
+    n.put_u32_be(4, 28)
+    n.put_u32_be(40, 0)
+    n.put_u32_be(68, 0xffffffff)
+    n.put_u32_be(72, 0xffffffff)
+    assert check_capture(n[..84]) == .BadLength
+}

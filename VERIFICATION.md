@@ -32,11 +32,42 @@ language`, `blood guide testing` and `blood guide effects`.
 | 2 · Data | Rates reconcile in integer units before formatting | Six devices, two apps each, two flows per app, three packets per flow. Fixture tests reconcile the splits, pin the last sample to 246 down and 311 up in tenths of Mbps, and check both directions at all 31 sample positions against the 400 ceiling. A differential property compares inventory sums with flow sums for 128 sampled subsets (seed 311). |
 | 3 · Selection integrity | A device change resets app, flow, packet and byte. A changed app resets flow, packet and byte. A changed flow resets packet and byte. A changed packet resets byte. Reselecting a parent preserves descendants. Navigation preserves context. Only Range toggles the window. Offset and Nudge stay inside the current packet. Invalid indices do nothing. | The finite model and generated traces in `tests/selection_test.blood` exercise production `update`. A regression starts at the last byte of the last packet of the last device and rejects a packet one past the end. Tab restoration is covered separately below. |
 | 3 · Frame access | Every offset belongs to exactly one displayed layer. A word needs two bytes. A selected byte must exist. | Contracts on construction, lookup and decoding, checked FrameOffset input and enumeration of every byte of all 72 generated 80-byte frames. Tests check header lengths, ports, packet IDs and checksums. Reading a nonempty field description does not establish its semantic accuracy. Checksum construction and validation share code. |
+| 3 · Capture framing | Reject incomplete or inconsistent records before returning a count. Never expose bytes. | Offline prefix enumeration, finite length checks and generated mutations in [capture_test.blood](tests/capture_test.blood). |
 
 Treat future configuration, serialization, filtering, search, history and
-transformations as tier 2. Require tier 3 specifications for untrusted parsing,
+transformations as tier 2. Require tier 3 specifications for further untrusted parsing,
 buffer and resource lifetimes, concurrency, authorization, enrollment, integrity,
-retention and privacy. These features have no current verification coverage.
+retention and privacy.
+
+### Offline capture framing (#14)
+
+[check_capture](src/data/capture.blood) accepts an immutable slice and returns
+only a complete packet count or an error. Even a late error discards the count.
+Every read follows a remaining-length check. Block minima protect trailer
+subtraction and ensure progress. Unsigned 32-bit fields widen to u64 before
+padding arithmetic. No allocation or slicing depends on a declared length.
+Assume Blood slice lengths, indexing, arithmetic and native execution are sound.
+
+The fixture profile uses big-endian Ethernet PCAP 2.4 (microseconds, nonzero
+snapshot) and PCAPNG 1.0 (unknown section length, one interface, zero snapshot
+means unlimited, enhanced packets only, no options). Clean EOF after a header
+or whole block is acceptable, including an empty section. A captured prefix
+may be shorter than the original packet. Lengths alone cannot detect changes
+that still describe valid framing, including reinterpreting padding as data.
+Payload contents, padding values, timestamps, protocol decoding, arbitrary
+format variants, file I/O and UI integration are outside this check.
+
+Run `blood test -k capture`. Independent expected boundaries are 24/44/65
+for PCAP and 28/48/84/124 for PCAPNG. All 191 prefixes including both full
+inputs are checked. The final PCAPNG total ranges over 0 through 44. Snapshot,
+original and captured lengths independently range over 0 through 10 in
+1,331 combinations with a fixed eight-byte padded region. Seed 14 samples
+256 tapes mutating original, snapshot-relative, payload, block and trailer
+lengths after a good first record. Named small witnesses retain a one-byte
+short PCAP record, zero, unaligned and oversized block headers, and maximum
+u32 packet size with unlimited snapshot. These are constructed regressions.
+The finite checks cover only these fixture domains. Sampling and checked
+contracts provide no general proof. The native proof limits above apply.
 
 ### Inventory and history filters (#13)
 
