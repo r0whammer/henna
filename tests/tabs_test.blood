@@ -122,6 +122,32 @@ test "project aliases restore independent capture and reject stale packet identi
     assert d.current.selected == 4 && d.current.page == .Traffic && d.current.packet == 2
     activate(mut d, mut w, bar.child("inspect"))
     activate(mut d, mut w, strip.index(0))
+    activate(mut d, mut w, ui.key("root").child("nav").child("links").child("Capture"))
+    let capture = main.child("Capture").child("packet")
+    let rows = capture.child("layers").child("packets")
+    activate(mut d, mut w, rows.index(1))
+    w.input_with(mut d, .Key { key: .End }, draw_desk, on_desk)
+    w.input_with(mut d, .Key { key: .Left }, draw_desk, on_desk)
+    assert d.current.packet == 1 && d.current.offset == 78
+    refresh_packets(mut d, 4, 0, 0, PacketList { keys: [2, 0, 1] })
+    activate(mut d, mut w, strip.index(4))
+    assert d.current.packet == 2 && d.current.offset == 79
+    activate(mut d, mut w, rows.index(2))
+    assert d.current.offset == 79
+    activate(mut d, mut w, strip.index(0))
+    assert d.current.packet == 1 && d.current.offset == 78
+    refresh_packets(mut d, 4, 0, 0, PacketList { keys: [1, 0, 0], count: 2 })
+    activate(mut d, mut w, strip.index(4))
+    assert d.current.packet == 1 && d.current.offset == 0
+    let _ = w.step_with(d, mut sh, ui.OutlineText {}, draw_desk)
+    assert w.rect_of(rows.index(2)) is .None
+    activate(mut d, mut w, strip.index(0))
+    refresh_packets(mut d, 4, 0, 0, PacketList {})
+    activate(mut d, mut w, strip.index(4))
+    activate(mut d, mut w, rows.index(2))
+    w.input_with(mut d, .Key { key: .End }, draw_desk, on_desk)
+    assert d.current.packet == 2 && d.current.offset == 79
+    activate(mut d, mut w, strip.index(0))
     d.saved[4].sample_id += 1
     activate(mut d, mut w, strip.index(4))
     assert d.current.page == .Capture && d.current.packet == 0 && d.current.offset == 0
@@ -155,4 +181,35 @@ test "stale ancestors invalidate their descendants on restore" {
     assert reset.app == 1 && reset.flow == 0 && reset.packet == 0 && reset.offset == 0
     mark.state.app = 2
     assert restore(4, mark) == State { selected: 4, page: .Devices }
+}
+
+test "removed IDs stay retired through reinsertion and invalid lists are ignored" {
+    let d = Desk {}
+    work(mut d, .Open(5))
+    update(mut d.current, .App(1))
+    update(mut d.current, .Connect(1))
+    update(mut d.current, .Packet(2))
+    update(mut d.current, .Offset(79))
+    dock_action(mut d, 5, .Toggle)
+    dock_action(mut d, 5, .Pin(0))
+    let before = d.current
+    refresh_packets(mut d, 5, 1, 1, PacketList { count: 0 })
+    refresh_packets(mut d, 5, 1, 1, PacketList { count: 4 })
+    refresh_packets(mut d, 5, 1, 1, PacketList { keys: [0, 0, 1] })
+    refresh_packets(mut d, 5, 1, 1, PacketList { keys: [3, 0, 1] })
+    update(mut d.current, .Sample(packet_id(connection(5, 0, 1), 0)))
+    update(mut d.current, .Sample(packet_id(connection(4, 1, 1), 0)))
+    assert d.current == before
+    work(mut d, .Open(0))
+    refresh_packets(mut d, 5, 1, 1, PacketList { keys: [1, 0, 0], count: 1 })
+    refresh_packets(mut d, 5, 1, 1, PacketList {})
+    work(mut d, .Open(5))
+    assert d.current.packet == 1 && d.current.offset == 0
+    assert subject(d.current, d.docks[5].tools[0]) == d.current
+    refresh_packets(mut d, 5, 1, 1, PacketList { keys: [2, 0, 0], count: 1 })
+    assert d.current.packet == 2 && d.current.offset == 0
+    update(mut d.current, .Connect(0))
+    assert d.current.packet == 0
+    update(mut d.current, .Connect(1))
+    assert d.current.packet == 2
 }

@@ -4,11 +4,19 @@ namespace henna
 @derive(Copy, Eq) enum Msg {
     Go(Page), Pick(u64), Profile(u64), App(u64), Connect(u64), Packet(u64),
     Offset(u64), Nudge(i64), Range, Replay(Control), Work(TabAction), ShowTab(u64, Page),
-    Dock(u64, DockAction)
+    Dock(u64, DockAction), Sample(u64)
 }
 @derive(Copy, Eq, Hash) struct State {
+    lists: [PacketList; 4] = [PacketList {}, PacketList {}, PacketList {}, PacketList {}],
     replay: Replay = Replay {},
     page: Page = .Overview, selected: u64 = 0, app: u64 = 0, flow: u64 = 0, packet: u64 = 0, offset: u64 = 0, short: bool = false
+}
+
+fn packets(s: State) -> PacketList { s.lists[s.app * 2 + s.flow] }
+
+fn first_packet(mut s: State) {
+    s.packet = packets(s).keys[0].to_u64()
+    s.offset = 0
 }
 
 fn update(mut s: State, msg: Msg) {
@@ -22,6 +30,7 @@ fn update(mut s: State, msg: Msg) {
         .Pick(i) => {
             if i < device_count() && i != s.selected {
                 s.selected = i
+                s.lists = State {}.lists
                 s.app = 0
                 s.flow = 0
                 s.packet = 0
@@ -38,8 +47,7 @@ fn update(mut s: State, msg: Msg) {
                 if i != s.app {
                     s.app = i
                     s.flow = 0
-                    s.packet = 0
-                    s.offset = 0
+                    first_packet(mut s)
                 }
                 s.page = .Traffic
             }
@@ -47,12 +55,19 @@ fn update(mut s: State, msg: Msg) {
         .Connect(i) => {
             if i < 2 && i != s.flow {
                 s.flow = i
-                s.packet = 0
-                s.offset = 0
+                first_packet(mut s)
+            }
+        }
+        .Sample(id) => {
+            let f = connection(s.selected, s.app, s.flow)
+            let list = packets(s)
+            for row in 0..list.count.to_u64() {
+                let key = list.keys[row].to_u64()
+                if packet_id(f, key) == id { update(mut s, .Packet(key)); return }
             }
         }
         .Packet(i) => {
-            if i < packet_count() && i != s.packet {
+            if contains_packet(packets(s), i) && i != s.packet {
                 s.packet = i
                 s.offset = 0
             }

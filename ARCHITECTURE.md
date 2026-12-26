@@ -48,8 +48,15 @@ on the right when possible, then the left, then the other group. Closing
 the last tab returns to Overview. Closed tabs discard their bookmarks.
 
 Desk owns the active investigation and saves it before switching. Restore
-checks the device, app and flow slots, flow ID, packet slot, sample ID and
+checks the device, app and flow slots, flow ID, sample membership, packet ID and
 offset in parent order. App slots are stable within this immutable fixture.
+Each open device keeps four ordered lists of immutable sample keys, one
+per conversation. Packet rows emit the full packet ID. A delayed click
+can only select a currently listed frame in the active conversation.
+The fixture refresh input accepts nonempty, duplicate-free subsets.
+Reordering keeps the selected key and byte. Removing the key selects
+the first remaining sample at byte zero, including in suspended tabs
+and pinned panes. Closing the tab discards these fixture overrides.
 Replay owns a single timer sequence across tabs. The two group cards share
 one full editor, with independent page, range and selection per device.
 Tabs last for this process only.

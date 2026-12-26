@@ -44,10 +44,12 @@ fn layers(s: State, mut v: ui.View<Msg>, f: Flow, width: f32) {
         label(mut v, "to", "To         ${endpoint(f)}", muted(), 14.0)
         label(mut v, "packet", "Packet #${packet_id(f, s.packet)}    /    80 bytes", snow(), 17.0)
         v.col("packets", ui.Box { gap: 4.0 }) { mut v =>
-            for p in 0..packet_count() {
+            let list = packets(s)
+            for row in 0..list.count.to_u64() {
+                let p = list.keys[row].to_u64()
                 let style = interactive(mut v, p == s.packet)
                 v.row_ix(p, ui.Box { style: style, align: .Center }) { mut v =>
-                    v.on_click(.Packet(p))
+                    v.on_click(.Sample(packet_id(f, p)))
                     label(mut v, "name", "Sample ${p + 1}    /    #${packet_id(f, p)}", if p == s.packet { cyan() } else { snow() }, 14.0)
                 }
             }

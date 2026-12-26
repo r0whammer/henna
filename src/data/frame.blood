@@ -29,6 +29,27 @@ fn pseudo(data: [u8]) -> u64 {
 
 fn packet_count() -> u64 { 3 }
 
+// Immutable sample keys in display order. The demo always has a frame to show.
+@derive(Copy, Eq, Hash) struct PacketList {
+    keys: [u8; 3] = [0, 1, 2], count: u8 = 3
+}
+
+fn valid_packets(list: PacketList) -> bool {
+    if list.count == 0 || list.count > 3 { return false }
+    for i in 0..list.count.to_u64() {
+        if list.keys[i] >= 3 { return false }
+        for j in 0..i { if list.keys[j] == list.keys[i] { return false } }
+    }
+    true
+}
+
+fn contains_packet(list: PacketList, key: u64) -> bool {
+    for i in 0..list.count.to_u64() {
+        if list.keys[i].to_u64() == key { return true }
+    }
+    false
+}
+
 fn packet_id(f: Flow, packet: u64) -> u64 requires f.id < 24 && packet < packet_count() {
     1482 + f.id * packet_count() + packet
 }
