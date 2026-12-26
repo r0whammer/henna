@@ -1,0 +1,112 @@
+namespace henna
+
+test "camera reports distinguish confirmed stops from loss of reporting" {
+    assert camera(23) == .Empty
+    assert camera(24) == .Offline
+    let expected = [
+        Camera.Report { video: .Listening, preview: .Listening },
+        Camera.Report { video: .Stopped, preview: .Listening },
+        Camera.Report { video: .Stopped, preview: .Listening },
+        Camera.Report { video: .Listening, preview: .Listening },
+        Camera.Report { video: .Listening, preview: .Stopped },
+        Camera.Report { video: .Listening, preview: .Stopped },
+        Camera.Report { video: .Listening, preview: .Stopped }
+    ]
+    for m in 25..32u64 { assert camera(m) == expected[m - 25] }
+    assert camera(32) == .Gap { last: 31 }
+}
+
+test "replay clock covers every minute and rejects retired timers" {
+    for m in 23..33u64 {
+        let r = Replay {}
+        advance(mut r, .Switch)
+        advance(mut r, .Seek(m))
+        assert r.minute == m && !r.playing
+        advance(mut r, .Toggle)
+        let start = if m == 32 { 23u64 } else { m }
+        assert r.minute == start && r.playing
+        let retired = r.ticket
+        advance(mut r, .Toggle)
+        let paused = r
+        advance(mut r, .Tick(retired))
+        assert paused == r && !r.playing
+        advance(mut r, .Toggle)
+        let resumed = r
+        advance(mut r, .Tick(retired))
+        assert resumed == r
+        advance(mut r, .Tick(resumed.ticket))
+        assert r.minute == start + 1 && r.playing == (start < 31)
+        let next = r
+        advance(mut r, .Tick(resumed.ticket))
+        assert r == next
+        for target in 22..34u64 {
+            let seek = resumed
+            advance(mut seek, .Seek(target))
+            if target < 23 || target > 32 { assert seek == resumed }
+            else { assert seek.minute == target && !seek.playing }
+        }
+    }
+}
+
+test "generated replay inputs leave the Studio packet untouched" {
+    verify.property(seed: 1432, trials: 128) { mut t =>
+        let s = State { page: .Capture, selected: 5, app: 1, flow: 1, packet: 2, offset: 79 }
+        update(mut s, .Replay(.Switch))
+        let ok = true
+        for _ in 0..32u64 {
+            let before = s
+            let msg: Msg = match t.pick(9) {
+                0 => .Replay(.Seek(if t.bool() { t.draw<u64>() } else { 22 + t.pick(12) }))
+                1 => .Replay(.Toggle)
+                2 => .Replay(.Tick(s.replay.ticket))
+                3 => .Replay(.Tick(t.draw<u64>()))
+                4 => .Pick(0)
+                5 => .App(0)
+                6 => .Packet(0)
+                7 => .Offset(0)
+                _ => .Range
+            }
+            update(mut s, msg)
+            let r = s.replay
+            if !r.active || r.minute < 23 || r.minute > 32 || (r.playing && r.minute == 32) { ok = false }
+            if !(msg is .Replay(_)) && s != before { ok = false }
+            if s.selected != 5 || s.app != 1 || s.flow != 1 || s.packet != 2 || s.offset != 79 { ok = false }
+        }
+        ok
+    }
+}
+
+test "compact replay replaces capture and advances on explicit time" {
+    let s = State { page: .Capture, packet: 2, offset: 79 }
+    let w = ui.Scene.open<Msg>(512, 480.0, 640.0)
+    let sh = ui.FakeShell {}
+    let main = ui.key("root").child("main")
+    let switcher = main.child("header").child("replay")
+    let card = main.child("Harbor-Capture").child("camera")
+    let bar = main.child("transport")
+    let layers = main.child("Capture-0").child("layers")
+    let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw)
+    assert w.rect_of(layers) is .Some(_)
+    w.input_with(mut s, .Activate { id: switcher }, draw, on)
+    let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw)
+    assert w.rect_of(card.child("empty")) is .Some(_)
+    assert w.rect_of(layers) is .None
+    w.input_with(mut s, .Activate { id: bar.child("play") }, draw, on)
+    assert s.replay.playing
+    w.input_with(mut s, .Tick { now_ns: 1999999999 }, draw, on)
+    assert s.replay.minute == 23
+    for m in 24..33u64 {
+        w.input_with(mut s, .Tick { now_ns: (m - 23) * 2000000000 }, draw, on)
+        assert s.replay.minute == m
+        let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw)
+        let key = if m == 24 { "offline" } else if m == 32 { "gap" } else { "online" }
+        assert w.rect_of(card.child(key)) is .Some(_)
+    }
+    assert !s.replay.playing
+    w.input_with(mut s, .Activate { id: bar.child("back") }, draw, on)
+    assert s.replay.minute == 31
+    w.input_with(mut s, .Activate { id: switcher }, draw, on)
+    let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw)
+    assert w.rect_of(layers) is .Some(_)
+    assert s.packet == 2 && s.offset == 79
+}

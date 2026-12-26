@@ -84,6 +84,17 @@ fn detail(s: State, mut v: ui.View<Msg>) {
                     }
                 }
             }
+            label(mut v, "packets", "Sample packets", muted(), 14.0)
+            v.col("packets", ui.Box { gap: 4.0 }) { mut v =>
+                let f = connection(i, s.app, s.flow)
+                for p in 0..packet_count() {
+                    let style = interactive(mut v, p == s.packet)
+                    v.row_ix(p, ui.Box { style: style, align: .Center }) { mut v =>
+                        v.on_click(.Packet(p))
+                        label(mut v, "name", "Sample ${p + 1}    /    #${packet_id(f, p)}", if p == s.packet { cyan() } else { snow() }, 14.0)
+                    }
+                }
+            }
             action(mut v, "inspect", "Inspect sample packet   >", .Go(.Capture))
             action(mut v, "profile", "<   Device profile", .Go(.Devices))
         }

@@ -28,24 +28,45 @@ language`, `blood guide testing` and `blood guide effects`.
 
 | Tier | Guarantee | Evidence and boundary |
 | --- | --- | --- |
-| 1 · Presentation | Navigation, layout, chart and animation changes keep controls usable | Native fake-shell scenes at 1120 and 480 points exercise navigation, layer and byte actions. Compare headless renders for visual changes. Hardware DPI, keyboard focus and resizing remain open. |
-| 2 · Data | Rates reconcile in integer units before formatting | Six devices, two apps each, two flows per app. Fixture tests reconcile the splits, pin the last sample to 246 down and 311 up in tenths of Mbps, and check both directions at all 31 sample positions against the 400 ceiling. A differential property compares inventory sums with flow sums for 128 sampled subsets (seed 311). |
-| 3 · Selection integrity | A device change resets app, flow and byte. A changed app resets flow and byte. A changed flow resets byte. Reselecting a parent preserves descendants. Navigation preserves context. Only Range toggles the window. Invalid indices do nothing. | The finite model and generated traces in `selection_tests.blood` exercise production `update`. A regression starts at the last byte of the last device and rejects a profile one past the end. |
-| 3 · Frame access | Every offset belongs to exactly one displayed layer. A word needs two bytes. A selected byte must exist. | Contracts on construction, lookup and decoding, checked FrameOffset input and enumeration of every byte of all 24 generated 80-byte frames. Tests check header lengths, ports and checksums. Reading a nonempty field description does not establish its semantic accuracy. Checksum construction and validation share code. |
+| 1 · Presentation | Navigation, layout, chart and animation changes keep controls usable | Native fake-shell scenes at 1120 and 480 points exercise pointer, Tab, Enter, Space and Capture arrow keys. A Windows hardware pass at 96 DPI covered Overview through Capture, compact resize and the 480 × 640 minimum size. Compare headless renders for visual changes. Device tabs and docked panes remain open. |
+| 2 · Data | Rates reconcile in integer units before formatting | Six devices, two apps each, two flows per app, three packets per flow. Fixture tests reconcile the splits, pin the last sample to 246 down and 311 up in tenths of Mbps, and check both directions at all 31 sample positions against the 400 ceiling. A differential property compares inventory sums with flow sums for 128 sampled subsets (seed 311). |
+| 3 · Selection integrity | A device change resets app, flow, packet and byte. A changed app resets flow, packet and byte. A changed flow resets packet and byte. A changed packet resets byte. Reselecting a parent preserves descendants. Navigation preserves context. Only Range toggles the window. Offset and Nudge stay inside the current packet. Invalid indices do nothing. | The finite model and generated traces in `selection_tests.blood` exercise production `update`. A regression starts at the last byte of the last packet of the last device and rejects a packet one past the end. Tab restoration of packet identity waits on #28. |
+| 3 · Frame access | Every offset belongs to exactly one displayed layer. A word needs two bytes. A selected byte must exist. | Contracts on construction, lookup and decoding, checked FrameOffset input and enumeration of every byte of all 72 generated 80-byte frames. Tests check header lengths, ports, packet IDs and checksums. Reading a nonempty field description does not establish its semantic accuracy. Checksum construction and validation share code. |
 
 Treat future configuration, serialization, filtering, search, history and
 transformations as tier 2. Require tier 3 specifications for untrusted parsing,
 buffer and resource lifetimes, concurrency, authorization, enrollment, integrity,
 retention and privacy. These features have no current verification coverage.
 
+### Camera replay (#12)
+
+Presentation and data checks cover all ten minute snapshots, including an
+independent table of service observations. Empty, confirmed offline and
+missing reports are distinct. At 14:32 both services are unknown and the
+last report is 14:31. The compact 480 × 640 scene advances actual UI timers
+with injected nanoseconds, checks the first deadline, walks to the end,
+steps back and verifies the suspended Studio selection reappears.
+
+For selection integrity, Harbor must never read or mutate the suspended
+packet through Studio controls. The clock suite tests pause, resume, stale
+and duplicate ticks from each minute and seeks to 22 through 33 from each
+running start. Seed 1432 samples 128 traces of 32 controls and stale inputs.
+The Studio model below keeps its full action domain. It excludes replay
+actions and does not exhaust the product with timer queues or arbitrary
+ticket values. Assume fewer than 2^64 accepted clock actions per launch.
+Native timers, rendering and event delivery remain trusted. No static proof
+is claimed. The replay contains no real telemetry or packet samples.
+
 ### Model scope
 
 Start at `State {}`. Explore four pages × six devices × two apps × two
-flows × 80 offsets × two time windows. Each state accepts four Go actions,
-Range, seven Pick and seven Profile indices, three App and three Connect
-indices, and 81 Offset indices. Each indexed action includes its first
-invalid value. The test requires a complete walk with no depth or state
-cutoff, **15,360 reachable states and 1,628,160 generated edges**.
+flows × three packets × 80 offsets × two time windows. Each state accepts
+four Go actions, Range, seven Pick and seven Profile indices, three App and
+three Connect indices, four Packet indices, 81 Offset indices, and Nudge by
+-8, -1, 1 and 8. Each indexed action includes its first invalid value. The
+test requires a complete walk with no depth or state cutoff, **46,080
+reachable states and 5,253,120 generated edges**. Device-tab restoration is
+outside this model.
 The arrival key includes the edge audit result so an invalid return to a
 previously reached state remains visible. A bounded or unknown verdict fails.
 
@@ -86,7 +107,9 @@ The initial integrated suite passed all 13 tests. Local warm checks took
 0.38–0.59 s. With verdict reuse disabled the eight-test baseline took
 4.46–7.52 s and the expanded suite 6.99–9.27 s (11.48 s on first integration).
 These separate runs include compilation and host variability. The model
-itself took 0.45–0.57 s initially and 1.37–1.83 s on later runs. Two runs
+itself took 0.45–0.57 s initially and 1.37–1.83 s on later runs. After the
+packet slot was added, isolated model walks took 1.64–1.74 s; one suite run
+measured the model at 2.22 s. A warm 16-test suite took 12.6 s. Two runs
 with ten cached verdicts took 8.66 and 13.55 s. A fresh run during a parallel
 native build took 22.70 s. Investigate repeated warm checks above 1 s, model
 execution above 2 s or suite wall time above 15 s in isolation. These are review triggers,
@@ -94,6 +117,22 @@ never reasons to truncate exploration. Keep this model in ordinary tests.
 Isolate future costly campaigns by tag and run them in full at milestones.
 
 The native build passed. The default Overview PNG matched preview.png byte
-for byte. Capture breadcrumbs were inspected in temporary Blood render
+for byte before the keyboard-focus ring. Headless rendering currently focuses
+the first control, so `.tools\review.png` shows that ring while a live launch
+starts unfocused. Capture breadcrumbs were inspected in temporary Blood render
 fixtures at both scene widths with byte 79 selected. The scene tests drive
 the actual links and check that the selected context survives navigation.
+
+### Windows hardware, 26 December 2026
+
+This machine reported 96 DPI and 100% scale on both displays: 1920 × 1080
+primary and 2560 × 1440 secondary. The live window opened at 1120 × 760
+logical points. Tab moved a visible cyan focus ring through the sidebar,
+Enter opened Devices, and later Tab plus Enter selected Kitchen speaker and
+opened Capture. Right arrow moved the selected byte from 0 to 2. Resizing
+from the wide sidebar to a 500-pixel-wide compact window kept Traffic and
+then Capture reachable. A 260-pixel resize request clamped to the 480 × 640
+minimum; compact tabs stayed on one row. Below that minimum, before the
+clamp, a 260-pixel window wrapped tab labels. Headless rendering used a 2×
+backing scale on this 96 DPI host. Device tabs (#28) and docked panes (#29)
+were not in this pass.

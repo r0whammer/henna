@@ -52,7 +52,13 @@ fn layer_title(i: u64) -> str {
 
 fn capture(s: State, mut v: ui.View<Msg>, width: f32) {
     let f = connection(s.selected, s.app, s.flow)
-    let data = frame(s.selected, f)
+    let data = frame(s.selected, f, s.packet)
+    v.key(.Left, ui.Mods {}, .Nudge(-1))
+    v.key(.Right, ui.Mods {}, .Nudge(1))
+    v.key(.Up, ui.Mods {}, .Nudge(-8))
+    v.key(.Down, ui.Mods {}, .Nudge(8))
+    v.key(.Home, ui.Mods {}, .Offset(0))
+    v.key(.End, ui.Mods {}, .Offset(79))
     if width >= 760.0 {
         v.row("packet", ui.Box { gap: 16.0 }) { mut v =>
             layers(s, mut v, f, 320.0)
@@ -78,7 +84,16 @@ fn layers(s: State, mut v: ui.View<Msg>, f: Flow, width: f32) {
         label(mut v, "app", application(s.selected, s.app).name, cyan(), 16.0)
         label(mut v, "from", "From    10.0.0.${24 + s.selected}:${f.local}", muted(), 14.0)
         label(mut v, "to", "To         ${endpoint(f)}", muted(), 14.0)
-        label(mut v, "packet", "Packet #${1482 + f.id}    /    80 bytes", snow(), 17.0)
+        label(mut v, "packet", "Packet #${packet_id(f, s.packet)}    /    80 bytes", snow(), 17.0)
+        v.col("packets", ui.Box { gap: 4.0 }) { mut v =>
+            for p in 0..packet_count() {
+                let style = interactive(mut v, p == s.packet)
+                v.row_ix(p, ui.Box { style: style, align: .Center }) { mut v =>
+                    v.on_click(.Packet(p))
+                    label(mut v, "name", "Sample ${p + 1}    /    #${packet_id(f, p)}", if p == s.packet { cyan() } else { snow() }, 14.0)
+                }
+            }
+        }
         for i in 0..4u64 {
             let active = layer_at(s.offset) == i
             let style = interactive(mut v, active)
@@ -105,8 +120,8 @@ fn layers(s: State, mut v: ui.View<Msg>, f: Flow, width: f32) {
 
 fn dump(s: State, mut v: ui.View<Msg>, data: [u8]) {
     let card = panel(mut v)
-    let selected = v.style(ui.Style { bg: .Some(crimson()), radius: 4.0 })
-    let normal = v.style(ui.Style { hover_bg: .Some(slate()), radius: 4.0 })
+    let selected = v.style(ui.Style { bg: .Some(crimson()), hover_bg: .Some(crimson()), pressed_bg: .Some(crimson()), radius: 4.0 })
+    let normal = v.style(ui.Style { hover_bg: .Some(slate()), pressed_bg: .Some(slate()), radius: 4.0 })
     let n = s.offset
     let value = data[n].to_u64()
     v.col("bytes", card) { mut v =>
@@ -177,7 +192,7 @@ fn decoded(data: [u8], n: u64) -> str requires data.len() == 80 && n < data.len(
 }
 
 test "byte labels and complete field values agree" {
-    let data = frame(4, connection(4, 0, 1))
+    let data = frame(4, connection(4, 0, 1), 0)
     assert decoded(data, 26) == "10.0.0.28"
     assert decoded(data, 36) == "Remote port 993"
     assert decoded(data, 36) == decoded(data, 37)

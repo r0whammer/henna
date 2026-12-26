@@ -22,7 +22,12 @@ fn panel(mut v: ui.View<Msg>) -> ui.Box {
 
 fn interactive(mut v: ui.View<Msg>, active: bool) -> ui.StyleId {
     let fill = if active { slate() } else { graphite() }
-    v.style(ui.Style { bg: .Some(fill), hover_bg: .Some(ui.Color.srgb(46, 53, 68, 1.0)), radius: 7.0, pad: ui.Insets.all(10.0), animate: true })
+    v.style(ui.Style {
+        bg: .Some(fill), hover_bg: .Some(ui.Color.srgb(46, 53, 68, 1.0)),
+        pressed_bg: .Some(ui.Color.srgb(46, 53, 68, 1.0)),
+        border_w: 1.0, border: .Some(fill), pressed_border: .Some(cyan()),
+        radius: 7.0, pad: ui.Insets.all(10.0), animate: true
+    })
 }
 
 fn action(mut v: ui.View<Msg>, key: str, title: str, msg: Msg) {

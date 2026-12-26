@@ -8,18 +8,35 @@ main.blood owns State and the message reducer. Go switches workspaces without lo
 
 demo.blood supplies six fixtures in descending combined throughput order. Rates use integer tenths of Mbps. The newest half-minute sample sums the same records the inventory displays. flows.blood assigns two application slots per device and two connection slots per application. Each demo flow ID combines the device and both slots independently of display order. Rates are divided in integer kbps with the remainder assigned to the primary slot. These IDs are local to the fixed snapshot.
 
-frame.blood constructs one outbound 80-byte Ethernet frame per flow including IPv4 and TCP checksums. The TLS record body is opaque simulated data. inspector.blood reads fixed header offsets and synchronizes both byte views. The layout assumes no IP or TCP options. A future file reader must validate lengths and determine field boundaries before displaying external records.
+frame.blood constructs three outbound 80-byte Ethernet frames per flow including IPv4 and TCP checksums. Packet identity is the flow ID and sample slot, independent of list order. Changing device, application or connection clears the packet and byte. The TLS record body is opaque simulated data. inspector.blood reads fixed header offsets and synchronizes both byte views. The layout assumes no IP or TCP options. A future file reader must validate lengths and determine field boundaries before displaying external records.
+
+## Camera replay
+
+Harbor is a separate demo source. The Studio LAN indices remain suspended
+while Harbor is active. Only navigation and replay controls are accepted,
+and no Studio inventory or packet view is built. The compact Capture view
+puts layers directly under the scroll container. Only wide Capture uses a
+packet row, so tests check the layout appropriate to their viewport.
+
+The replay starts empty at 14:23 and explicitly offline at 14:24. Reports
+from 14:25 through 14:31 describe the two services. A gap carries the last
+report minute and supplies no current service observations. No traffic or
+packet data is inferred from service state. The reducer accepts explicit
+minute seeks and numbered ticks. The UI schedules one tick per running step
+and ignores retired tickets. Late host delivery slows playback without
+skipping observations. Returning to Studio resets the replay.
 
 ## Presentation
 
-- design.blood defines colors, typography, panels and interactive styles. Style IDs belong to the current frame.
+- design.blood defines colors, typography, panels and interactive styles. Style IDs belong to the current frame. Focused controls draw a cyan ring.
 - shell.blood reads the viewport width and switches from a sidebar to tabs below 900 logical points. Each workspace has a keyed scroll container.
+- The window minimum is 480 × 640 logical points so compact tabs stay on one row. Capture binds arrow keys, Home and End to the selected byte.
 - overview.blood draws two histories with a shared zero baseline and a 40 Mbps ceiling. At 30 intervals the canvas uses 120 triangles and 65 strokes including grid lines. Blood 0.0.23 allows 128 triangles and 256 strokes per canvas. Downsample longer histories before drawing.
 - explore.blood shares inventory and application rows between Devices and Traffic. Capture replaces inventory with protocol layers and a byte grid. Compact layouts stack these panels. Byte ranges are inclusive and exclude the Ethernet frame check sequence.
 
 ## Verification and future sources
 
-navigation_test.blood drives native scene activations with a fake shell. Tests in demo.blood check rates and chart bounds. Use the README commands for native rendering and testing.
+navigation_test.blood drives native scene activations, keyboard traversal and resize with a fake shell. Tests in demo.blood check rates and chart bounds. Use the README commands for native rendering and testing.
 
 Keep future OS telemetry outside drawing and state transitions. Feed the same presentation layer from explicit, authorized sources with provenance and collection status. Preserve the offline demo as a deterministic test fixture.
 

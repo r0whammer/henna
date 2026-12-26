@@ -27,9 +27,15 @@ fn pseudo(data: [u8]) -> u64 {
     word(data, 26) + word(data, 28) + word(data, 30) + word(data, 32) + 6 + 46
 }
 
+fn packet_count() -> u64 { 3 }
+
+fn packet_id(f: Flow, packet: u64) -> u64 requires f.id < 24 && packet < packet_count() {
+    1482 + f.id * packet_count() + packet
+}
+
 // Outbound Ethernet frame, no FCS. The TLS body is synthetic opaque data.
-fn frame(i: u64, f: Flow) -> Vec<u8>
-    requires i < device_count() && f.id < 24 && f.host <= 255 && f.local <= 65535 && f.remote <= 65535
+fn frame(i: u64, f: Flow, packet: u64) -> Vec<u8>
+    requires i < device_count() && f.id < 24 && packet < packet_count() && f.host <= 255 && f.local <= 65535 && f.remote <= 65535
     ensures { bytes => bytes.len() == 80 } {
     let b = std.bytes.Bytes.new()
     b.push_u32_be(0x02000000)
@@ -39,7 +45,7 @@ fn frame(i: u64, f: Flow) -> Vec<u8>
     b.push_u16_be(0x0800)
     b.push_u16_be(0x4500)
     b.push_u16_be(66)
-    b.push_u16_be((1482 + f.id).to_u16())
+    b.push_u16_be(packet_id(f, packet).to_u16())
     b.push_u16_be(0x4000)
     b.push_u16_be(0x4006)
     b.push_u16_be(0)
@@ -47,7 +53,7 @@ fn frame(i: u64, f: Flow) -> Vec<u8>
     b.push_u32_be((0xC0000200u64 + f.host).to_u32())
     b.push_u16_be(f.local.to_u16())
     b.push_u16_be(f.remote.to_u16())
-    b.push_u32_be(1001)
+    b.push_u32_be((1001 + packet * 21).to_u32())
     b.push_u32_be(801)
     b.push_u16_be(0x5018)
     b.push_u16_be(32768)
@@ -55,7 +61,7 @@ fn frame(i: u64, f: Flow) -> Vec<u8>
     b.push_byte(23)
     b.push_u16_be(0x0303)
     b.push_u16_be(21)
-    for j in 0..21u64 { b.push_byte(((j * 97 + f.id * 43 + j * j * 7 + 58) % 256).to_u8()) }
+    for j in 0..21u64 { b.push_byte(((j * 97 + f.id * 43 + packet * 19 + j * j * 7 + 58) % 256).to_u8()) }
     let data = std.bytes.Bytes.into_vec(move b)
     let ip = checksum(data, 14, 10, 0)
     let tcp = checksum(data, 34, 23, pseudo(data))
@@ -70,15 +76,19 @@ test "sample headers, lengths and checksums match each connection" {
     for i in 0..device_count() {
         for j in 0..4u64 {
             let f = connection(i, j / 2, j % 2)
-            let data = frame(i, f)
-            assert data.len() == layer_start(4)
-            assert word(data, 16) + 14 == data.len()
-            assert word(data, 57) + 59 == data.len()
-            assert word(data, 34) == f.local
-            assert word(data, 36) == f.remote
-            assert data[33].to_u64() == f.host
-            assert checksum(data, 14, 10, 0) == 0
-            assert checksum(data, 34, 23, pseudo(data)) == 0
+            for p in 0..packet_count() {
+                let data = frame(i, f, p)
+                assert data.len() == layer_start(4)
+                assert word(data, 16) + 14 == data.len()
+                assert word(data, 57) + 59 == data.len()
+                assert word(data, 18) == packet_id(f, p)
+                assert word(data, 34) == f.local
+                assert word(data, 36) == f.remote
+                assert data[33].to_u64() == f.host
+                assert checksum(data, 14, 10, 0) == 0
+                assert checksum(data, 34, 23, pseudo(data)) == 0
+                if p > 0 { assert frame(i, f, p) != frame(i, f, p - 1) }
+            }
         }
     }
 }

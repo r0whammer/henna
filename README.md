@@ -17,9 +17,17 @@ Henna is an offline Windows x64 network observability prototype written in
    the profile or conversation while keeping the selected byte.
 
 Use the sidebar or compact tabs to change workspaces while keeping the selected
-device. Each of the 24 connections has one 80-byte sample frame. The six
+device. Each of the 24 connections has three distinct 80-byte sample frames. The six
 devices, gateway health, rates and packet contents are
-simulated. The history is a fixed snapshot. Henna does not scan networks,
+simulated. Studio LAN is a fixed snapshot.
+
+Choose **Camera replay** on any page. **Play** advances one simulated minute
+every two seconds. **Pause** freezes the clock and either step button pauses
+at the chosen minute. Watch the video service stop at 14:26 and recover at
+14:28, then Preview stop at 14:29. At 14:32 the missing report leaves both
+services unknown. Choose **Studio LAN** to restore your investigation.
+
+Henna does not scan networks,
 capture traffic, read capture files or manage remote computers.
 
 See the [roadmap](ROADMAP.md) and [architecture notes](ARCHITECTURE.md).

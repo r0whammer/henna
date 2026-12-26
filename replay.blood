@@ -1,0 +1,101 @@
+namespace henna
+
+@derive(Copy, Eq) enum Control { Switch, Toggle, Seek(u64), Tick(u64) }
+@derive(Copy, Eq, Hash) struct Replay {
+    active: bool = false, playing: bool = false, minute: u64 = 23, ticket: u64 = 0
+}
+
+// Each running step owns one timer. Pause, manual seek and source changes
+// retire it so a late delivery cannot move a newly resumed clock.
+fn advance(mut r: Replay, control: Control) {
+    if !r.active && control != .Switch { return }
+    match control {
+        .Switch => {
+            r.active = !r.active
+            r.playing = false
+            r.minute = 23
+        }
+        .Toggle => {
+            if r.minute == 32 { r.minute = 23 }
+            r.playing = !r.playing
+        }
+        .Seek(m) => {
+            if m < 23 || m > 32 { return }
+            r.minute = m
+            r.playing = false
+        }
+        .Tick(ticket) => {
+            if !r.playing || ticket != r.ticket { return }
+            r.minute += 1
+            r.playing = r.minute < 32
+        }
+    }
+    r.ticket += 1
+}
+
+@derive(Copy, Eq) enum Service { Listening, Stopped, Unknown }
+@derive(Copy, Eq) enum Camera {
+    Empty, Offline, Report { video: Service, preview: Service }, Gap { last: u64 }
+}
+
+fn camera(m: u64) -> Camera requires m >= 23 && m <= 32 {
+    if m == 23 { return .Empty }
+    if m == 24 { return .Offline }
+    if m == 32 { return .Gap { last: 31 } }
+    .Report {
+        video: if m == 26 || m == 27 { .Stopped } else { .Listening },
+        preview: if m >= 29 { .Stopped } else { .Listening }
+    }
+}
+
+fn transport(r: Replay, mut v: ui.View<Msg>) {
+    v.row("transport", ui.Box { align: .Center, gap: 8.0 }) { mut v =>
+        label(mut v, "time", "14:${r.minute}", cyan(), 19.0)
+        v.space()
+        if r.minute > 23 { action(mut v, "back", "-1 min", .Replay(.Seek(r.minute - 1))) }
+        action(mut v, "play", if r.playing { "Pause" } else if r.minute == 32 { "Replay" } else { "Play" }, .Replay(.Toggle))
+        if r.minute < 32 { action(mut v, "next", "+1 min", .Replay(.Seek(r.minute + 1))) }
+    }
+}
+
+fn service_row(mut v: ui.View<Msg>, name: str, status: Service) {
+    v.row(name, ui.Box {}) { mut v =>
+        label(mut v, "name", name, snow(), 15.0)
+        v.space()
+        let title = match status { .Listening => "Listening", .Stopped => "Stopped", .Unknown => "Unknown" }
+        label(mut v, "state", title, if status == .Listening { mint() } else if status == .Stopped { crimson() } else { muted() }, 15.0)
+    }
+}
+
+fn camera_view(s: State, mut v: ui.View<Msg>) {
+    let m = s.replay.minute
+    let snapshot = camera(m)
+    let card = panel(mut v)
+    v.col("camera", card) { mut v =>
+        if snapshot == .Empty {
+            label(mut v, "empty", "No devices yet", snow(), 20.0)
+            label(mut v, "hint", "Play or step forward to load the Harbor camera.", muted(), 14.0)
+        } else {
+            label(mut v, "title", "Harbor camera", snow(), 20.0)
+            match snapshot {
+                .Empty => {}
+                .Offline => label(mut v, "offline", "Offline  /  No reports yet", muted(), 15.0)
+                .Gap { last } => {
+                    label(mut v, "gap", "Report missing  /  Last report at 14:${last}", muted(), 15.0)
+                    service_row(mut v, "Video stream  /  TCP 554", .Unknown)
+                    service_row(mut v, "Preview  /  TCP 8080", .Unknown)
+                }
+                .Report { video, preview } => {
+                    label(mut v, "online", "Online  /  Report at 14:${m}", mint(), 15.0)
+                    service_row(mut v, "Video stream  /  TCP 554", video)
+                    service_row(mut v, "Preview  /  TCP 8080", preview)
+                    if m == 26 { label(mut v, "stop", "Video stream stopped unexpectedly", crimson(), 14.0) }
+                    if m == 28 { label(mut v, "restart", "Video stream restarted", mint(), 14.0) }
+                    if m == 29 { label(mut v, "preview", "Preview stopped", muted(), 14.0) }
+                }
+            }
+            if s.page == .Traffic { label(mut v, "traffic", "No traffic samples in this replay", muted(), 14.0) }
+            if s.page == .Capture { label(mut v, "capture", "No packets in this replay", muted(), 14.0) }
+        }
+    }
+}
