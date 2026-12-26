@@ -1,17 +1,15 @@
 namespace henna
 
 // Search projections. Only the source and local ID together identify a device.
-@derive(Copy, Eq, std.Json)
-struct SearchKey { source: u64, local: u64 }
 
 @derive(Eq, std.Json)
 struct InventoryEntry {
-    key: SearchKey, name: str, address: str, site: str, saved: bool, kbps: u32
+    key: DeviceKey, name: str, address: str, site: str, saved: bool, kbps: u32
 }
 
 @derive(Eq, std.Json)
 struct HistoryEntry {
-    device: SearchKey, event: u64, minute: u64, service: str, message: str
+    device: DeviceKey, event: u64, minute: u64, service: str, message: str
 }
 
 struct InventoryQuery { text: str = "", site: str = "" }
@@ -33,7 +31,7 @@ fn inventory_matches(rows: Vec<InventoryEntry>, query: InventoryQuery) -> Vec<u6
     hits
 }
 
-fn history_matches(rows: Vec<HistoryEntry>, key: SearchKey, query: HistoryQuery) -> Vec<u64>
+fn history_matches(rows: Vec<HistoryEntry>, key: DeviceKey, query: HistoryQuery) -> Vec<u64>
     ensures { hits => hits.len() <= rows.len() } {
     let hits = Vec.new<u64>()
     for i in 0..rows.len() {
@@ -45,7 +43,7 @@ fn history_matches(rows: Vec<HistoryEntry>, key: SearchKey, query: HistoryQuery)
     hits
 }
 
-fn visible_device(rows: Vec<InventoryEntry>, hits: Vec<u64>, key: SearchKey) -> Option<u64> {
+fn visible_device(rows: Vec<InventoryEntry>, hits: Vec<u64>, key: DeviceKey) -> Option<u64> {
     for i in hits {
         if i < rows.len() && rows[i].key == key { return .Some(i) }
     }

@@ -4,7 +4,7 @@ namespace henna
 @derive(Eq) enum Evidence<T> { Missing, Observed(T), Inferred(T), Reported(T) }
 
 // Sources allocate stable IDs within the enclosing key, independently of rows.
-@derive(Copy, Eq, Hash) struct DeviceKey { source: u64, device: u64 }
+@derive(Copy, Eq, Hash, std.Json) struct DeviceKey { source: u64, device: u64 }
 @derive(Copy, Eq, Hash) struct FlowKey { owner: DeviceKey, flow: u64 }
 @derive(Copy, Eq, Hash) struct PacketKey { parent: FlowKey, packet: u64 }
 @derive(Copy, Eq, Hash) struct ServiceKey { owner: DeviceKey, service: u64 }
