@@ -1,0 +1,140 @@
+namespace henna
+
+fn layout_ok(old: Layout, edit: Edit, l: Layout) -> bool {
+    if l.share < 4 || l.share > 6 || l.focus >= 2 { return false }
+    if (l.open[0] || l.open[1]) && !l.open[l.focus] { return false }
+    for i in 0..2u64 {
+        let expected = edit == .Show(i) || (old.open[i] && edit != .Close(i))
+        if l.open[i] != expected { return false }
+    }
+    if (old.reverse != l.reverse) != (edit == .Swap) { return false }
+    if edit is .Place(split) { return l.split == split && l.share == old.share }
+    if l.split != old.split { return false }
+    let share = if edit == .Grow && old.share < 6 { old.share + 1 }
+        else if edit == .Shrink && old.share > 4 { old.share - 1 } else { old.share }
+    l.share == share
+}
+
+struct DockModel {}
+@derive(Copy, Eq, Hash) struct DockVisit { layout: Layout, valid: bool }
+impl verify.Model<DockVisit, Edit> for DockModel {
+    fn init(_m: Self, mut out: Vec<DockVisit>) { out.push(DockVisit { layout: Layout {}, valid: true }) }
+    fn actions(_m: Self, _v: DockVisit, mut out: Vec<Edit>) {
+        out.push(.Place(.Across))
+        out.push(.Place(.Down))
+        out.push(.Place(.Tabs))
+        out.push(.Swap)
+        out.push(.Grow)
+        out.push(.Shrink)
+        for i in 0..3u64 { out.push(.Show(i)); out.push(.Close(i)) }
+    }
+    fn step(_m: Self, v: DockVisit, a: Edit) -> Option<DockVisit> {
+        let l = v.layout
+        edit_layout(mut l, a)
+        .Some(DockVisit { layout: l, valid: layout_ok(v.layout, a, l) })
+    }
+    fn check(_m: Self, v: DockVisit, mut broken: Vec<verify.FailureId>) {
+        if !v.valid { broken.push(verify.FailureId.invariant("dock", .Custom("invalid pane edit"))) }
+    }
+}
+
+test "all two tool layout transitions preserve open membership" {
+    let spec = verify.spec<DockModel, DockVisit, Edit>(DockModel {})
+    let graph = spec.explore(.{ name: "dock", deadlock: true })
+    assert graph.states_len() == 90
+    assert graph.generated_edges() == 1080
+}
+
+test "generated pane edits preserve pinned subjects and working selection" {
+    verify.property(seed: 29, trials: 128) { mut t =>
+        let d = Desk {}
+        work(mut d, .Open(5))
+        dock_action(mut d, 5, .Toggle)
+        update(mut d.current, .App(1))
+        update(mut d.current, .Connect(1))
+        update(mut d.current, .Packet(2))
+        update(mut d.current, .Offset(79))
+        let reference = d.current
+        dock_action(mut d, 5, .Pin(1))
+        let ok = true
+        for _ in 0..32u64 {
+            update(mut d.current, .Packet(t.pick(3)))
+            let before = d.current
+            let edit: Edit = match t.pick(7) {
+                0 => .Swap, 1 => .Show(t.pick(3)), 2 => .Close(t.pick(3)),
+                3 => .Grow, 4 => .Shrink, 5 => .Place(.Down), _ => .Place(.Tabs)
+            }
+            dock_action(mut d, 5, .Arrange(edit))
+            if before != d.current || subject(d.current, d.docks[5].tools[1]) != reference { ok = false }
+            if subject(d.current, d.docks[5].tools[0]) != before { ok = false }
+        }
+        ok
+    }
+}
+
+test "linked time moves independently of a pinned record" {
+    let d = Desk {}
+    work(mut d, .Open(0))
+    dock_action(mut d, 0, .Toggle)
+    dock_action(mut d, 0, .Pin(1))
+    dock_action(mut d, 0, .Link(0))
+    dock_action(mut d, 0, .Time(0, 0))
+    assert pane_time(d.docks[0], 1) == 30
+    dock_action(mut d, 0, .Link(1))
+    assert pane_time(d.docks[0], 1) == 0
+    dock_action(mut d, 0, .Time(1, 15))
+    assert pane_time(d.docks[0], 0) == 15
+    dock_action(mut d, 0, .Link(1))
+    dock_action(mut d, 0, .Time(0, 30))
+    assert pane_time(d.docks[0], 1) == 15 && d.docks[0].tools[1].pinned
+    let before = d.docks[0]
+    dock_action(mut d, 0, .Time(1, 31))
+    dock_action(mut d, 0, .Pin(2))
+    work(mut d, .Open(3))
+    dock_action(mut d, 0, .Toggle)
+    assert before == d.docks[0] && !d.docks[3].enabled
+    work(mut d, .Open(0))
+    work(mut d, .Close)
+    assert d.docks[0] == Dock {}
+}
+
+test "dock scene keeps both tools reachable across swaps tabs and compact resize" {
+    let d = Desk {}
+    let w = ui.Scene.open<Msg>(512, 1120.0, 760.0)
+    let main = ui.key("root").child("main")
+    let project = ui.key("root").child("nav").child("projects").child("Work")
+    let layout = main.child("layout")
+    let columns = main.child("columns")
+    activate(mut d, mut w, project.index(4))
+    activate(mut d, mut w, main.child("header").child("panes"))
+    activate(mut d, mut w, columns.child("Capture").child("heading").child("pin"))
+    activate(mut d, mut w, columns.child("Traffic").child("body-4").child("record").child("packets").child("packet-2"))
+    assert d.current.packet == 2 && subject(d.current, d.docks[4].tools[1]).packet == 0
+    activate(mut d, mut w, layout.child("grow"))
+    assert d.docks[4].layout.share == 6
+    for _ in 0..100u64 {
+        if w.focused() == layout.child("swap") { break }
+        w.input_with(mut d, .Key { key: .Tab }, draw_desk, on_desk)
+    }
+    assert w.focused() == layout.child("swap") && w.focus_visible()
+    w.input_with(mut d, .Key { key: .Enter }, draw_desk, on_desk)
+    assert d.docks[4].layout.reverse
+    activate(mut d, mut w, layout.child("down"))
+    activate(mut d, mut w, main.child("rows").child("Traffic").child("heading").child("close"))
+    assert !d.docks[4].layout.open[0] && d.docks[4].layout.open[1]
+    activate(mut d, mut w, main.child("tools").index(0))
+    activate(mut d, mut w, layout.child("tabs"))
+    activate(mut d, mut w, main.child("tools").index(1))
+    let saved = d.docks[4]
+    activate(mut d, mut w, project.index(0))
+    assert !d.docks[0].enabled
+    activate(mut d, mut w, main.child("working").index(4))
+    assert d.docks[4] == saved && d.current.packet == 2
+    activate(mut d, mut w, layout.child("across"))
+    w.input_with(mut d, .Resize { width: 480.0, height: 640.0 }, draw_desk, on_desk)
+    activate(mut d, mut w, main.child("Capture").child("heading").child("close"))
+    activate(mut d, mut w, main.child("Traffic").child("heading").child("close"))
+    activate(mut d, mut w, main.child("tools").index(1))
+    activate(mut d, mut w, main.child("Capture").child("heading").child("pin"))
+    assert !d.docks[4].tools[1].pinned && d.current.packet == 2
+}

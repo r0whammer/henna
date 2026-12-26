@@ -15,6 +15,13 @@ Each group shows its selected endpoint, packet and byte. Choose **Traffic**
 or **Capture** on either card to work on that device in the full view.
 The compact layout shows the other group above the active view.
 
+Choose **Panes** on a device tab to compare Traffic and Capture. Choose
+**Columns**, **Rows** or **Tabs**, swap the order, or use **−** and **+**
+to resize the first pane. Narrow columns become tabs automatically. Select
+a closed tool by name to reopen it. **Pin** holds the current packet while
+the other pane follows your selection. **Link time** synchronizes only the
+LAN download history sample. **Back** returns to the full editor.
+
 1. On **Overview**, select the time range to switch between 15 and 5 minutes.
 2. Choose a top device or recent event to open **Devices**.
 3. Select either application to open **Traffic**, then choose one of its two connections.

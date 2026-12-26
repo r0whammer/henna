@@ -43,13 +43,13 @@ fn tab_strip(d: Desk, mut v: ui.View<Msg>, width: f32) {
     v.row("controls", ui.Box { align: .Center, gap: 6.0 }) { mut v =>
         label(mut v, "device", device(focused(b)).name, cyan(), 15.0)
         v.space()
-        if d.current.page == .Traffic { action(mut v, "inspect", "Inspect", .Go(.Capture)) }
+        if !d.docks[focused(b)].enabled && d.current.page == .Traffic { action(mut v, "inspect", "Inspect", .Go(.Capture)) }
         action(mut v, "left", "<", .Work(.Earlier))
         action(mut v, "right", ">", .Work(.Later))
         action(mut v, "move", if b.active == 0 { "Move to B" } else { "Move to A" }, .Work(.Move))
         action(mut v, "close", "Close", .Work(.Close))
     }
-    if b.groups[0].count > 0 && b.groups[1].count > 0 {
+    if !d.docks[focused(b)].enabled && b.groups[0].count > 0 && b.groups[1].count > 0 {
         if width >= 700.0 {
             v.row("compare", ui.Box { gap: 12.0 }) { mut v =>
                 comparison(d, 0, mut v)

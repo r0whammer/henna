@@ -3,7 +3,8 @@ namespace henna
 @derive(Copy, Eq, Hash) enum Page { Overview, Devices, Traffic, Capture }
 @derive(Copy, Eq) enum Msg {
     Go(Page), Pick(u64), Profile(u64), App(u64), Connect(u64), Packet(u64),
-    Offset(u64), Nudge(i64), Range, Replay(Control), Work(TabAction), ShowTab(u64, Page)
+    Offset(u64), Nudge(i64), Range, Replay(Control), Work(TabAction), ShowTab(u64, Page),
+    Dock(u64, DockAction)
 }
 @derive(Copy, Eq, Hash) struct State {
     replay: Replay = Replay {},
@@ -14,6 +15,7 @@ fn update(mut s: State, msg: Msg) {
     if s.replay.active && !(msg is .Replay(_)) && !(msg is .Go(_)) { return }
     match msg {
         .Work(_) => {}
+        .Dock(_, _) => {}
         .ShowTab(_, _) => {}
         .Replay(control) => advance(mut s.replay, control)
         .Go(page) => s.page = page
