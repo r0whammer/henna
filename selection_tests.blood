@@ -2,28 +2,44 @@ namespace henna
 
 // Check relational obligations on every edge, including arrivals at visited states.
 fn respects_selection(before: State, msg: Msg, after: State) -> bool {
-    if after.selected >= device_count() || after.app >= 2 || after.flow >= 2 || after.offset >= 80 { return false }
+    if after.selected >= device_count() || after.app >= 2 || after.flow >= 2 || after.packet >= packet_count() || after.offset >= 80 { return false }
     if after.selected != before.selected && after.app != 0 { return false }
     let parent_changed = after.selected != before.selected || after.app != before.app
     if parent_changed && after.flow != 0 { return false }
-    let packet_changed = parent_changed || after.flow != before.flow
+    let flow_changed = parent_changed || after.flow != before.flow
+    if flow_changed && after.packet != 0 { return false }
+    let packet_changed = flow_changed || after.packet != before.packet
     if packet_changed && after.offset != 0 { return false }
-    if !packet_changed && !(msg is .Offset(_)) && before.offset != after.offset { return false }
+    if !packet_changed && !(msg is .Offset(_)) && !(msg is .Nudge(_)) && before.offset != after.offset { return false }
+    if !flow_changed && !(msg is .Packet(_)) && before.packet != after.packet { return false }
     if (before.short != after.short) != (msg == .Range) { return false }
     match msg {
+        .Replay(_) => false // Separate replay transition suite.
         .Range => !packet_changed && before.page == after.page
         .Go(page) => after.page == page && !packet_changed
         .Pick(i) => after.page == before.page && picked(before, after, i)
         .Profile(i) => if i >= device_count() { before == after } else { after.page == .Devices && picked(before, after, i) }
         .App(i) => if i >= 2 { before == after } else {
             after.page == .Traffic && after.selected == before.selected && after.app == i &&
-                (before.app != i || before.flow == after.flow)
+                (before.app != i || (before.flow == after.flow && before.packet == after.packet))
         }
         .Connect(i) => if i >= 2 { before == after } else {
-            before.page == after.page && !parent_changed && after.flow == i
+            before.page == after.page && !parent_changed && after.flow == i &&
+                (before.flow != i || before.packet == after.packet)
+        }
+        .Packet(i) => if i >= packet_count() { before == after } else {
+            before.page == after.page && !flow_changed && after.packet == i &&
+                (before.packet != i || before.offset == after.offset)
         }
         .Offset(i) => !packet_changed && before.page == after.page &&
             after.offset == (if i < 80 { i } else { before.offset })
+        .Nudge(delta) => {
+            let next = before.offset.to_i64() + delta
+            let want = if next >= 0 && next < 80 { next.to_u64() } else { before.offset }
+            !packet_changed && before.page == after.page && after.offset == want &&
+                after.selected == before.selected && after.app == before.app && after.flow == before.flow &&
+                after.packet == before.packet
+        }
     }
 }
 
@@ -51,7 +67,12 @@ impl verify.Model<Arrival, Msg> for Investigation {
         // Include the first invalid index for each input.
         for i in 0..7u64 { out.push(.Pick(i)); out.push(.Profile(i)) }
         for i in 0..3u64 { out.push(.App(i)); out.push(.Connect(i)) }
+        for i in 0..4u64 { out.push(.Packet(i)) }
         for i in 0..81u64 { out.push(.Offset(i)) }
+        out.push(.Nudge(-8))
+        out.push(.Nudge(-1))
+        out.push(.Nudge(1))
+        out.push(.Nudge(8))
     }
     fn step(_m: Self, at: Arrival, msg: Msg) -> Option<Arrival> {
         let next = at.state
@@ -67,9 +88,9 @@ impl verify.Model<Arrival, Msg> for Investigation {
 test "all demo investigation transitions" {
     let spec = verify.spec<Investigation, Arrival, Msg>(Investigation {})
     let graph = spec.explore(.{ name: "investigation", deadlock: true })
-    let states = 4u64 * 6 * 2 * 2 * 80 * 2
+    let states = 4u64 * 6 * 2 * 2 * 3 * 80 * 2
     assert graph.states_len() == states
-    assert graph.generated_edges() == states * 106
+    assert graph.generated_edges() == states * 114
 }
 
 test "selection survives generated message sequences" {
@@ -78,13 +99,14 @@ test "selection survives generated message sequences" {
         let ok = true
         for _ in 0..32u64 {
             let i = if t.bool() { t.draw<u64>() } else { t.pick(8) }
-            let msg: Msg = match t.pick(7) {
+            let msg: Msg = match t.pick(8) {
                 0 => .Pick(i)
                 1 => .Profile(i)
                 2 => .App(i)
                 3 => .Connect(i)
-                4 => .Offset(if t.bool() { t.pick(81) } else { i })
-                5 => .Go(.Capture)
+                4 => .Packet(if t.bool() { t.pick(4) } else { i })
+                5 => .Offset(if t.bool() { t.pick(81) } else { i })
+                6 => .Go(.Capture)
                 _ => .Range
             }
             let before = s
@@ -106,20 +128,22 @@ test "displayed layers partition every frame and identify each byte" {
     for i in 0..device_count() {
         for slot in 0..4u64 {
             let f = connection(i, slot / 2, slot % 2)
-            let bytes = frame(i, f)
-            assert layer_start(0) == 0
-            assert layer_start(4) == bytes.len()
-            for layer in 0..4u64 {
-                let start = layer_start(layer)
-                let end = layer_start(layer + 1)
-                assert start < end && end <= bytes.len()
-                for pos in start..end {
-                    assert FrameOffset.check(pos) is .Some(_)
-                    assert layer_at(pos) == layer
-                    assert decoded(bytes, pos).len() > 0
+            for p in 0..packet_count() {
+                let bytes = frame(i, f, p)
+                assert layer_start(0) == 0
+                assert layer_start(4) == bytes.len()
+                for layer in 0..4u64 {
+                    let start = layer_start(layer)
+                    let end = layer_start(layer + 1)
+                    assert start < end && end <= bytes.len()
+                    for pos in start..end {
+                        assert FrameOffset.check(pos) is .Some(_)
+                        assert layer_at(pos) == layer
+                        assert decoded(bytes, pos).len() > 0
+                    }
                 }
+                assert FrameOffset.check(bytes.len()) is .None
             }
-            assert FrameOffset.check(bytes.len()) is .None
         }
     }
 }
