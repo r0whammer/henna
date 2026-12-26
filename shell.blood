@@ -26,6 +26,11 @@ fn tabs(mut v: ui.View<Msg>, page: Page) {
 }
 
 fn draw(s: State, mut v: ui.View<Msg>) {
+    draw_desk(Desk { current: s }, mut v)
+}
+
+fn draw_desk(d: Desk, mut v: ui.View<Msg>) {
+    let s = d.current
     let width = v.width()
     let wide = width >= 900.0
     let pad: f32 = if wide { 26.0 } else { 14.0 }
@@ -39,7 +44,9 @@ fn draw(s: State, mut v: ui.View<Msg>) {
                 v.col("links", ui.Box { gap: 5.0, pad: ui.Insets.xy(0.0, 28.0) }) { mut v =>
                     tabs(mut v, s.page)
                 }
-                v.space()
+                if !s.replay.active {
+                    v.scroll("projects", ui.Box { h: .Fill, gap: 4.0 }) { mut v => project_list(d.book, mut v) }
+                } else { v.space() }
                 label(mut v, "network", if s.replay.active { "Harbor" } else { "Studio LAN" }, snow(), 15.0)
                 label(mut v, "mode", "Simulated data", muted(), 13.0)
             }
@@ -51,10 +58,15 @@ fn draw(s: State, mut v: ui.View<Msg>) {
             v.row("header", ui.Box { align: .Center, gap: 8.0 }) { mut v =>
                 label(mut v, "title", heading(s.page), snow(), 26.0)
                 v.space()
-                label(mut v, "mode", "DEMO", muted(), 12.0)
+                if !wide && !s.replay.active { action(mut v, "projects", "Projects", .Work(.Projects)) }
+                else { label(mut v, "mode", "DEMO", muted(), 12.0) }
                 action(mut v, "replay", if s.replay.active { "Studio LAN" } else { "Camera replay" }, .Replay(.Switch))
             }
             if s.replay.active { transport(s.replay, mut v) }
+            else if !wide && d.projects {
+                v.scroll("projects", ui.Box { h: .Fill, gap: 4.0 }) { mut v => project_list(d.book, mut v) }
+                return
+            } else if focused(d.book) < 6 { tab_strip(d, mut v, content) }
             // A compact selection should reveal the detail above the inventory.
             let scroll_key = if s.replay.active { "Harbor-${heading(s.page)}" } else if content < 710.0 && s.page != .Overview { "${heading(s.page)}-${s.selected}" } else { heading(s.page) }
             v.scroll(scroll_key, ui.Box { h: .Fill, gap: 16.0 }) { mut v =>
