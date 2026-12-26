@@ -1,0 +1,75 @@
+namespace henna
+
+// Offline fixture profile only. No packet views escape, even on success.
+@derive(Copy, Eq) enum CaptureCheck {
+    Complete(u64), Truncated, Unsupported, BadLength, BadTrailer
+}
+
+priv fn capture_u32(data: [u8], at: u64) -> u64
+    requires at <= data.len() && data.len() - at >= 4
+    ensures { n => n <= 4294967295 } {
+    word(data, at) * 65536 + word(data, at + 2)
+}
+
+fn check_capture(data: [u8]) -> CaptureCheck {
+    if data.len() < 4 { return .Truncated }
+    match capture_u32(data, 0) {
+        0xa1b2c3d4 => check_pcap(data)
+        0x0a0d0d0a => check_pcapng(data)
+        _ => .Unsupported
+    }
+}
+
+priv fn check_pcap(data: [u8]) -> CaptureCheck {
+    if data.len() < 24 { return .Truncated }
+    if capture_u32(data, 4) != 0x00020004 || capture_u32(data, 20) != 1 { return .Unsupported }
+    let snap = capture_u32(data, 16)
+    if snap == 0 { return .BadLength }
+    let at = 24u64
+    let count = 0u64
+    while at < data.len() {
+        if data.len() - at < 16 { return .Truncated }
+        let size = capture_u32(data, at + 8)
+        if size > snap || size > capture_u32(data, at + 12) { return .BadLength }
+        at += 16
+        if size > data.len() - at { return .Truncated }
+        at += size
+        count += 1
+    }
+    .Complete(count)
+}
+
+// One big-endian section of unknown length, one Ethernet interface,
+// then Enhanced Packet Blocks. No options in this profile.
+priv fn check_pcapng(data: [u8]) -> CaptureCheck {
+    let at = 0u64
+    let snap = 0u64
+    let count = 0u64
+    while at < data.len() {
+        if data.len() - at < 8 { return .Truncated }
+        let kind = capture_u32(data, at)
+        let total = capture_u32(data, at + 4)
+        let minimum = if at == 0 { 28u64 } else if at == 28 { 20u64 } else { 32u64 }
+        if total < minimum || total % 4 != 0 { return .BadLength }
+        if total > data.len() - at { return .Truncated }
+        let end = at + total
+        if capture_u32(data, end - 4) != total { return .BadTrailer }
+        if at == 0 {
+            if total != 28 || capture_u32(data, 8) != 0x1a2b3c4d ||
+                capture_u32(data, 12) != 65536 || capture_u32(data, 16) != 4294967295 ||
+                capture_u32(data, 20) != 4294967295 { return .Unsupported }
+        } else if at == 28 {
+            if kind != 1 || total != 20 || word(data, at + 8) != 1 { return .Unsupported }
+            snap = capture_u32(data, at + 12)
+        } else {
+            if kind != 6 || capture_u32(data, at + 8) != 0 { return .Unsupported }
+            let size = capture_u32(data, at + 20)
+            if (snap != 0 && size > snap) || size > capture_u32(data, at + 24) { return .BadLength }
+            // Widen before rounding. The trailer and alignment bytes are not payload.
+            if (size + 3) / 4 * 4 != total - 32 { return .BadLength }
+            count += 1
+        }
+        at = end
+    }
+    .Complete(count)
+}

@@ -1,0 +1,168 @@
+namespace henna
+
+// Reference membership is a scan, independent of the reducer's slot lookup.
+fn in_history(m: Monitor, key: RecordRef) -> bool {
+    key.epoch != 0 && (m.records[0] == key || m.records[1] == key)
+}
+
+fn monitor_ok(old: Monitor, a: MonitorEvent, m: Monitor) -> bool {
+    if old.phase == .Shutdown { return m == old }
+    let phase = old.phase
+    let epoch = old.epoch
+    let now = old.now
+    if a is .Advance(t) { if t > now { now = t } }
+    if a is .Grant(id) {
+        if id > epoch && phase != .Running { epoch = id; phase = .Running }
+    }
+    if a == .Failure(old.epoch) && old.phase == .Running { phase = .Failed }
+    if a == .Shutdown { phase = .Shutdown }
+    if a == .Delete { phase = .Idle }
+    if a == .Revoke { phase = .Revoked }
+    if m.phase != phase || m.now != now || m.epoch != epoch { return false }
+
+    let current = RecordRef { epoch: epoch, tick: now }
+    let write = phase == .Running && a == .Report(current)
+    let purge = epoch != old.epoch || phase == .Idle || phase == .Revoked || phase == .Shutdown
+    for i in 0..2u64 {
+        let key = m.records[i]
+        if key != (RecordRef {}) {
+            if purge || key.epoch != epoch || key.tick > now || now - key.tick >= 2 { return false }
+            if !in_history(old, key) && !(write && key == current) { return false }
+            if m.records[1 - i] == key || !retained(m, key) { return false }
+        }
+        let prior = old.records[i]
+        if !purge && prior.epoch != 0 && now - prior.tick <= 1 && !in_history(m, prior) { return false }
+    }
+    if write && !in_history(m, current) { return false }
+    let open = old.open && a != .Close && a != .Shutdown
+    let tab = old.tab
+    let pin = old.pin
+    let linked = old.linked
+    if a is .Restore(key) { if in_history(old, key) { tab = key; open = true } }
+    if a == .Pin { pin = old.tab }
+    if a is .Link(key) { if in_history(old, key) { linked = key } }
+    if !open || !in_history(m, tab) { tab = RecordRef {} }
+    if !open || !in_history(m, pin) { pin = RecordRef {} }
+    if !open || !in_history(m, linked) { linked = RecordRef {} }
+    m.open == open && m.tab == tab && m.pin == pin && m.linked == linked
+}
+
+struct MonitorModel {}
+@derive(Copy, Eq, Hash) struct MonitorVisit { state: Monitor, valid: bool }
+impl verify.Model<MonitorVisit, MonitorEvent> for MonitorModel {
+    fn init(_m: Self, mut out: Vec<MonitorVisit>) {
+        out.push(MonitorVisit { state: Monitor {}, valid: true })
+    }
+    fn actions(_m: Self, _v: MonitorVisit, mut out: Vec<MonitorEvent>) {
+        out.push(.Revoke)
+        out.push(.Delete)
+        out.push(.Shutdown)
+        out.push(.Pin)
+        out.push(.Close)
+        for tick in 0..3u64 {
+            out.push(.Advance(tick))
+            for epoch in 1..3u64 {
+                let key = RecordRef { epoch: epoch, tick: tick }
+                out.push(.Report(key))
+                out.push(.Restore(key))
+                out.push(.Link(key))
+            }
+        }
+        for epoch in 1..3u64 { out.push(.Grant(epoch)); out.push(.Failure(epoch)) }
+    }
+    fn step(_m: Self, v: MonitorVisit, a: MonitorEvent) -> Option<MonitorVisit> {
+        let next = v.state
+        monitor_event(mut next, a)
+        .Some(MonitorVisit { state: next, valid: monitor_ok(v.state, a, next) })
+    }
+    fn check(_m: Self, v: MonitorVisit, mut broken: Vec<verify.FailureId>) {
+        if !v.valid { broken.push(verify.FailureId.invariant("monitor", .Custom("unsafe lifecycle edge"))) }
+    }
+}
+
+test "monitor lifecycle closes across grants failures history and views" {
+    let spec = verify.spec<MonitorModel, MonitorVisit, MonitorEvent>(MonitorModel {})
+    let graph = spec.explore(.{ name: "monitor", deadlock: true })
+    assert graph.states_len() == 377
+    assert graph.generated_edges() == 11310
+}
+
+fn populated_monitor() -> Monitor {
+    let m = Monitor {}
+    let key = RecordRef { epoch: 1 }
+    monitor_event(mut m, .Grant(1))
+    monitor_event(mut m, .Report(key))
+    monitor_event(mut m, .Restore(key))
+    monitor_event(mut m, .Pin)
+    monitor_event(mut m, .Link(key))
+    m
+}
+
+test "monitor rejects stale snapshots and late reports after purge and regrant" {
+    for i in 0..3u64 {
+        let stop: MonitorEvent = match i { 0 => .Revoke, 1 => .Delete, _ => .Shutdown }
+        let m = populated_monitor()
+        let stale = m.tab
+        monitor_event(mut m, stop)
+        let stopped = m
+        assert !in_history(m, stale) && m.phase != .Running
+        assert m.tab.epoch == 0 && m.pin.epoch == 0 && m.linked.epoch == 0
+        monitor_event(mut m, .Grant(1))
+        monitor_event(mut m, .Report(stale))
+        monitor_event(mut m, .Restore(stale))
+        monitor_event(mut m, .Link(stale))
+        assert m == stopped
+        monitor_event(mut m, .Grant(2))
+        let fresh = RecordRef { epoch: 2 }
+        monitor_event(mut m, .Report(fresh))
+        monitor_event(mut m, .Restore(fresh))
+        if stop == .Shutdown { assert m == stopped }
+        else { assert m.tab == fresh && retained(m, fresh) }
+        let before = m
+        monitor_event(mut m, .Failure(1))
+        monitor_event(mut m, .Report(stale))
+        monitor_event(mut m, .Restore(stale))
+        monitor_event(mut m, .Link(stale))
+        assert m == before
+    }
+}
+
+test "monitor expires only old references during failure and rejects clock rollback" {
+    let m = populated_monitor()
+    let first = m.pin
+    let second = RecordRef { epoch: 1, tick: 1 }
+    monitor_event(mut m, .Advance(1))
+    monitor_event(mut m, .Report(second))
+    monitor_event(mut m, .Link(second))
+    monitor_event(mut m, .Failure(1))
+    assert m.phase == .Failed && m.pin == first && m.linked == second
+    monitor_event(mut m, .Advance(2))
+    monitor_event(mut m, .Report(RecordRef { epoch: 1, tick: 2 }))
+    monitor_event(mut m, .Advance(0))
+    monitor_event(mut m, .Restore(first))
+    assert m.now == 2 && m.open && m.pin.epoch == 0 && m.tab.epoch == 0
+    assert m.records[0].epoch == 0 && retained(m, second) && m.linked == second
+    monitor_event(mut m, .Advance(std.u64.MAX))
+    assert m.linked.epoch == 0 && !in_history(m, second)
+}
+
+test "generated monitor traces audit wide time jumps and stale identities" {
+    verify.property(seed: 19, trials: 128) { mut t =>
+        let m = populated_monitor()
+        let ok = true
+        for _ in 0..32u64 {
+            let old = m
+            let key = RecordRef { epoch: m.epoch, tick: m.now }
+            let a: MonitorEvent = match t.pick(13) {
+                0 => .Grant(t.pick(16)), 1 => .Failure(m.epoch), 2 => .Report(key),
+                3 => .Advance(t.pick(std.u64.MAX)), 4 => .Advance(t.pick(4)),
+                5 => .Restore(key), 6 => .Pin, 7 => .Link(m.records[t.pick(2)]),
+                8 => .Delete, 9 => .Revoke, 10 => .Close, 11 => .Report(m.pin),
+                _ => .Restore(m.linked)
+            }
+            monitor_event(mut m, a)
+            if !monitor_ok(old, a, m) { ok = false }
+        }
+        ok
+    }
+}

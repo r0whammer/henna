@@ -32,11 +32,42 @@ language`, `blood guide testing` and `blood guide effects`.
 | 2 · Data | Rates reconcile in integer units before formatting | Six devices, two apps each, two flows per app, three packets per flow. Fixture tests reconcile the splits, pin the last sample to 246 down and 311 up in tenths of Mbps, and check both directions at all 31 sample positions against the 400 ceiling. A differential property compares inventory sums with flow sums for 128 sampled subsets (seed 311). |
 | 3 · Selection integrity | A device change resets app, flow, packet and byte. A changed app resets flow, packet and byte. A changed flow resets packet and byte. A changed packet resets byte. Reselecting a parent preserves descendants. Navigation preserves context. Only Range toggles the window. Offset and Nudge stay inside the current packet. Invalid indices do nothing. | The finite model and generated traces in `tests/selection_test.blood` exercise production `update`. A regression starts at the last byte of the last packet of the last device and rejects a packet one past the end. Tab restoration is covered separately below. |
 | 3 · Frame access | Every offset belongs to exactly one displayed layer. A word needs two bytes. A selected byte must exist. | Contracts on construction, lookup and decoding, checked FrameOffset input and enumeration of every byte of all 72 generated 80-byte frames. Tests check header lengths, ports, packet IDs and checksums. Reading a nonempty field description does not establish its semantic accuracy. Checksum construction and validation share code. |
+| 3 · Capture framing | Reject incomplete or inconsistent records before returning a count. Never expose bytes. | Offline prefix enumeration, finite length checks and generated mutations in [capture_test.blood](tests/capture_test.blood). |
 
 Treat future configuration, serialization, filtering, search, history and
-transformations as tier 2. Require tier 3 specifications for untrusted parsing,
+transformations as tier 2. Require tier 3 specifications for further untrusted parsing,
 buffer and resource lifetimes, concurrency, authorization, enrollment, integrity,
-retention and privacy. These features have no current verification coverage.
+retention and privacy. Live sources and persistent storage remain unverified.
+
+### Offline capture framing (#14)
+
+[check_capture](src/data/capture.blood) accepts an immutable slice and returns
+only a complete packet count or an error. Even a late error discards the count.
+Every read follows a remaining-length check. Block minima protect trailer
+subtraction and ensure progress. Unsigned 32-bit fields widen to u64 before
+padding arithmetic. No allocation or slicing depends on a declared length.
+Assume Blood slice lengths, indexing, arithmetic and native execution are sound.
+
+The fixture profile uses big-endian Ethernet PCAP 2.4 (microseconds, nonzero
+snapshot) and PCAPNG 1.0 (unknown section length, one interface, zero snapshot
+means unlimited, enhanced packets only, no options). Clean EOF after a header
+or whole block is acceptable, including an empty section. A captured prefix
+may be shorter than the original packet. Lengths alone cannot detect changes
+that still describe valid framing, including reinterpreting padding as data.
+Payload contents, padding values, timestamps, protocol decoding, arbitrary
+format variants, file I/O and UI integration are outside this check.
+
+Run `blood test -k capture`. Independent expected boundaries are 24/44/65
+for PCAP and 28/48/84/124 for PCAPNG. All 191 prefixes including both full
+inputs are checked. The final PCAPNG total ranges over 0 through 44. Snapshot,
+original and captured lengths independently range over 0 through 10 in
+1,331 combinations with a fixed eight-byte padded region. Seed 14 samples
+256 tapes mutating original, snapshot-relative, payload, block and trailer
+lengths after a good first record. Named small witnesses retain a one-byte
+short PCAP record, zero, unaligned and oversized block headers, and maximum
+u32 packet size with unlimited snapshot. These are constructed regressions.
+The finite checks cover only these fixture domains. Sampling and checked
+contracts provide no general proof. The native proof limits above apply.
 
 ### Inventory and history filters (#13)
 
@@ -55,6 +86,62 @@ history. Fixed cases exercise empty input, hidden namesakes, a singleton
 time window and a sum above u32. This covers in-memory projections for
 #30 and #32, excluding UI persistence, untrusted JSON and arbitrary Unicode
 search semantics. The Blood JSON codec is trusted. Sampling is not proof.
+
+### Source records (#15, tier 2)
+
+Source and device scope must survive display reordering and missing metadata.
+Only a reported active binding means TCP listening or UDP bound. A stop is
+explicit, traffic alone identifies no service, and a gap leaves state unknown
+even with earlier activity. No record asserts external reachability.
+
+`tests/records_test.blood` samples 256 cases with seed 15, reusing numeric
+IDs across sources, devices and flows. It checks missing and inferred fields,
+reversed rows and scoped keys. Examples cover local, remote and switch ports,
+socket numbers 0, 65535 and 65536, all eight transport/evidence combinations,
+and a background service with a warning, recovery and later gap. The finite
+table covers only binding classification. Sampling does not prove identity
+uniqueness. The source must assign stable unique IDs and supply consistent
+times and provenance. No external ingestion, time aggregation or UI is tested
+by these record checks.
+
+### Offline monitoring lifecycle (#19, tier 3)
+
+Only a fresh trusted Grant while stopped starts a session. Epoch zero is
+reserved and epochs never wrap. A matching source failure stops intake
+immediately. Revoke, Delete and terminal Shutdown stop intake and erase
+all history and view references in the same transition. Shutdown closes
+the tab and absorbs every event. A new grant starts empty. Reports and
+failures never start a session. A report must match both the running
+epoch and current tick. Duplicate observations are idempotent.
+
+The simulation keeps one observation per tick for two ticks. An observation
+at t expires on the first Advance to t+2 or later, even during failure.
+Time never moves backwards. This is a finite example policy, not a live
+retention duration. Assume serialized events, advance before processing
+inputs at a new time, prompt delivery of revocations and clock advances,
+and authentic grant and report identities. A trusted adapter must never
+relabel queued data. Snapshots contain only an epoch and tick. An open
+tab may be empty. Its selection, pin and linked history cursor resolve
+independently against surviving records. Closing drops all three.
+
+The official verify walk in tests/lifecycle_test.blood starts empty and
+uses production monitor_event. It explores epochs 1 and 2, ticks 0 through
+2, all six identities for Report, Restore and Link, both grants and
+failures, three clock inputs, Pin, Close, Revoke, Delete and Shutdown.
+The required graph closes at 377 states and 11,310 edges without cutoffs.
+An independent membership scan checks every arrival including revisits.
+Seed 19 samples 128 traces of 32 events with wider clocks. Named replays
+cover purge and same-tick regrant, stale failures, rollback, partial
+expiry and a jump to the maximum tick. Keep any failing trace or shrunk
+tape as a regression before enabling collection.
+
+This covers one source and one representative tab with a pin and shared
+history cursor. It excludes multiple tabs and sources interacting, actual
+Desk rendering, OS permissions, timers, concurrency, persistence and
+physical erasure. The model stores identities only. Blood's compiler,
+native runtime and verify remain trusted. Neither the checked contract
+nor the samples prove behavior outside the finite domain. The installed
+toolchain has no general static contract proof command.
 
 ### Device panes (#29)
 

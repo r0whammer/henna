@@ -4,6 +4,15 @@ Henna is one Blood package in the henna namespace. The only runtime dependency i
 
 ## Source layout
 
+[Source records](src/data/records.blood) define the offline data vocabulary
+for Ports and Services & Logs. A source assigns stable device IDs. Within a
+device it assigns flow, service and event IDs, with one event sequence for
+logs and gaps. Packet IDs belong to a flow. Port rows group local sockets
+by device, transport and number. Multiple snapshots share a subject key.
+Times are milliseconds on a common timeline within a source. Service numbers
+on messages, flows and bindings refer to the enclosing device. The existing
+Studio and Harbor views still use their own fixtures.
+
 Blood discovers nested files in this package. Keep the `henna` namespace
 and run commands from the folder containing `package.blood`.
 
@@ -86,6 +95,14 @@ skipping observations. Returning to Studio resets the replay.
 - [src/ui/explore.blood](src/ui/explore.blood) shares inventory and application rows between Devices and Traffic. Capture replaces inventory with protocol layers and a byte grid. Compact layouts stack these panels. Byte ranges are inclusive and exclude the Ethernet frame check sequence.
 
 ## Verification and future sources
+
+[src/state/lifecycle.blood](src/state/lifecycle.blood) simulates a single
+authorized source offline. It is deliberately separate from the fixture
+Desk. A grant epoch and observation tick identify each history entry, so
+reusing a ring slot cannot revive a stale bookmark. Failure leaves retained
+history readable until expiry. Deletion retires the session to prevent a
+queued report from refilling history. See the [safety specification](VERIFICATION.md#offline-monitoring-lifecycle-19-tier-3)
+before connecting any source.
 
 [tests/navigation_test.blood](tests/navigation_test.blood) drives native scene activations, keyboard traversal and resize with a fake shell. Tests in [tests/demo_test.blood](tests/demo_test.blood) check rates and chart bounds. Use the README commands for native rendering and testing.
 

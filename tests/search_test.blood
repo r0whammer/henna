@@ -1,8 +1,8 @@
 namespace henna
 
 test "hidden device never falls back to its namesake and clearing restores history" {
-    let a = SearchKey { source: 1, local: 0 }
-    let b = SearchKey { source: 2, local: 0 }
+    let a = DeviceKey { source: 1, device: 0 }
+    let b = DeviceKey { source: 2, device: 0 }
     let rows = Vec.new<InventoryEntry>()
     let logs = Vec.new<HistoryEntry>()
     assert check_search(rows, logs, a, InventoryQuery {}, HistoryQuery {})
@@ -21,7 +21,7 @@ test "hidden device never falls back to its namesake and clearing restores histo
 }
 
 // The oracle uses exact fixture categories, independent of substring search.
-fn check_search(rows: Vec<InventoryEntry>, logs: Vec<HistoryEntry>, key: SearchKey,
+fn check_search(rows: Vec<InventoryEntry>, logs: Vec<HistoryEntry>, key: DeviceKey,
     q: InventoryQuery, h: HistoryQuery) -> bool {
     let before = std.json.encode(rows)
     let history = std.json.encode(logs)
@@ -41,7 +41,7 @@ fn check_search(rows: Vec<InventoryEntry>, logs: Vec<HistoryEntry>, key: SearchK
     let events = Vec.new<u64>()
     for i in 0..logs.len() {
         let e = logs[i]
-        if e.device.source == key.source && e.device.local == key.local
+        if e.device.source == key.source && e.device.device == key.device
             && h.first <= e.minute && h.last >= e.minute
             && (h.service == "" || e.service == h.service)
             && (h.text == "" || (h.text == "top" && e.message == "Stopped")) {
@@ -64,7 +64,7 @@ test "generated inventory and service history preserve identity through filters 
         let logs = Vec.new<HistoryEntry>()
         let n = t.pick(10)
         for i in 0..n {
-            let key = SearchKey { source: i % 2, local: i / 2 }
+            let key = DeviceKey { source: i % 2, device: i / 2 }
             rows.push(InventoryEntry { key: key, name: if i < 2 || t.bool() { "Camera" } else { "TV" },
                 address: if t.bool() { "10.0.0.8" } else { "10.0.0.9" },
                 site: if t.bool() { "Harbor" } else { "Home" }, saved: t.bool(),
@@ -75,7 +75,7 @@ test "generated inventory and service history preserve identity through filters 
                     message: if t.bool() { "Stopped" } else { "Running" } })
             }
         }
-        let key = SearchKey { source: t.pick(2), local: t.pick(3) }
+        let key = DeviceKey { source: t.pick(2), device: t.pick(3) }
         let q = InventoryQuery { text: match t.pick(4) { 0 => "", 1 => "am", 2 => ".8", _ => "absent" },
             site: if t.bool() { "" } else { "Harbor" } }
         let h = HistoryQuery { service: if t.bool() { "" } else { "Video" },
