@@ -30,7 +30,7 @@ language`, `blood guide testing` and `blood guide effects`.
 | --- | --- | --- |
 | 1 · Presentation | Navigation, layout, chart and animation changes keep controls usable | Native fake-shell scenes at 1120 and 480 points exercise pointer, Tab, Enter, Space and Capture arrow keys. A Windows hardware pass at 96 DPI covered Overview through Capture, compact resize and the 480 × 640 minimum size. Compare headless renders for visual changes. The hardware pass predates device tabs and docked panes. |
 | 2 · Data | Rates reconcile in integer units before formatting | Six devices, two apps each, two flows per app, three packets per flow. Fixture tests reconcile the splits, pin the last sample to 246 down and 311 up in tenths of Mbps, and check both directions at all 31 sample positions against the 400 ceiling. A differential property compares inventory sums with flow sums for 128 sampled subsets (seed 311). |
-| 3 · Selection integrity | A device change resets app, flow, packet and byte. A changed app resets flow, packet and byte. A changed flow resets packet and byte. A changed packet resets byte. Reselecting a parent preserves descendants. Navigation preserves context. Only Range toggles the window. Offset and Nudge stay inside the current packet. Invalid indices do nothing. | The finite model and generated traces in `selection_tests.blood` exercise production `update`. A regression starts at the last byte of the last packet of the last device and rejects a packet one past the end. Tab restoration is covered separately below. |
+| 3 · Selection integrity | A device change resets app, flow, packet and byte. A changed app resets flow, packet and byte. A changed flow resets packet and byte. A changed packet resets byte. Reselecting a parent preserves descendants. Navigation preserves context. Only Range toggles the window. Offset and Nudge stay inside the current packet. Invalid indices do nothing. | The finite model and generated traces in `tests/selection_test.blood` exercise production `update`. A regression starts at the last byte of the last packet of the last device and rejects a packet one past the end. Tab restoration is covered separately below. |
 | 3 · Frame access | Every offset belongs to exactly one displayed layer. A word needs two bytes. A selected byte must exist. | Contracts on construction, lookup and decoding, checked FrameOffset input and enumeration of every byte of all 72 generated 80-byte frames. Tests check header lengths, ports, packet IDs and checksums. Reading a nonempty field description does not establish its semantic accuracy. Checksum construction and validation share code. |
 
 Treat future configuration, serialization, filtering, search, history and
@@ -46,7 +46,7 @@ must identify an open tool whenever one exists. Resize is bounded to
 40/50/60 percent. A pinned subject must survive working packet changes,
 moves, closes and tab switches. Replay cannot edit a suspended dock.
 
-The verify walk in dock_test.blood exercises production edit_layout over
+The verify walk in `tests/dock_test.blood` exercises production edit_layout over
 three modes, two orders, three sizes and five membership/focus states.
 Twelve actions include both tools and the first invalid index for Show
 and Close. The required graph is 90 states and 1,080 edges. It excludes
@@ -66,7 +66,7 @@ across both groups. Focus belongs to a nonempty group whenever tabs exist.
 Moving and reordering preserve identity. Only closing discards a bookmark.
 Invalid parents invalidate descendants before frame access.
 
-The official verify walk in tabs_test.blood calls production arrange on
+The official verify walk in `tests/tabs_test.blood` calls production arrange on
 IDs 0 and 1, invalid 6, two ordered groups, both focus positions, and
 seven actions (three opens, close, move, earlier and later). It closes at
 17 states and 119 edges. The arrival audit checks multiplicity, bounds,

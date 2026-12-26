@@ -1,0 +1,38 @@
+namespace henna
+
+test "all device budgets reconcile across unique flows" {
+    for i in 0..device_count() {
+        let d = device(i)
+        let sum = 0u64
+        assert application(i, 0).name != application(i, 1).name
+        for a in 0..2u64 {
+            let first = connection(i, a, 0)
+            let second = connection(i, a, 1)
+            assert first.local != second.local
+            assert first.host != second.host
+            assert second.kbps > 0
+            assert first.kbps + second.kbps == application(i, a).kbps
+            sum += first.kbps + second.kbps
+        }
+        assert sum == (d.down + d.up) * 100
+    }
+}
+
+test "inventory and flow accounting agree for generated device subsets" {
+    verify.property(seed: 311, trials: 128) { mut t =>
+        let incoming = 0u64
+        let outgoing = 0u64
+        let combined = 0u64
+        for i in 0..device_count() {
+            if t.bool() {
+                let d = device(i)
+                incoming += d.down
+                outgoing += d.up
+                for slot in 0..4u64 {
+                    combined += connection(i, slot / 2, slot % 2).kbps
+                }
+            }
+        }
+        combined == (incoming + outgoing) * 100 && incoming <= total(true) && outgoing <= total(false)
+    }
+}

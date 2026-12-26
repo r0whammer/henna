@@ -1,0 +1,49 @@
+namespace henna
+
+@derive(Copy, Eq) enum Control { Switch, Toggle, Seek(u64), Tick(u64) }
+@derive(Copy, Eq, Hash) struct Replay {
+    active: bool = false, playing: bool = false, minute: u64 = 23, ticket: u64 = 0
+}
+
+// Each running step owns one timer. Pause, manual seek and source changes
+// retire it so a late delivery cannot move a newly resumed clock.
+fn advance(mut r: Replay, control: Control) {
+    if !r.active && control != .Switch { return }
+    match control {
+        .Switch => {
+            r.active = !r.active
+            r.playing = false
+            r.minute = 23
+        }
+        .Toggle => {
+            if r.minute == 32 { r.minute = 23 }
+            r.playing = !r.playing
+        }
+        .Seek(m) => {
+            if m < 23 || m > 32 { return }
+            r.minute = m
+            r.playing = false
+        }
+        .Tick(ticket) => {
+            if !r.playing || ticket != r.ticket { return }
+            r.minute += 1
+            r.playing = r.minute < 32
+        }
+    }
+    r.ticket += 1
+}
+
+@derive(Copy, Eq) enum Service { Listening, Stopped, Unknown }
+@derive(Copy, Eq) enum Camera {
+    Empty, Offline, Report { video: Service, preview: Service }, Gap { last: u64 }
+}
+
+fn camera(m: u64) -> Camera requires m >= 23 && m <= 32 {
+    if m == 23 { return .Empty }
+    if m == 24 { return .Offline }
+    if m == 32 { return .Gap { last: 31 } }
+    .Report {
+        video: if m == 26 || m == 27 { .Stopped } else { .Listening },
+        preview: if m >= 29 { .Stopped } else { .Listening }
+    }
+}

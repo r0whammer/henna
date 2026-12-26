@@ -1,0 +1,11 @@
+namespace henna
+
+test "current samples agree with inventory" {
+    assert sample(30, true) == 246
+    assert sample(30, false) == 311
+    assert rate(3) == "0.3 Mbps"
+    for i in 0..31u64 {
+        assert sample(i, true) <= 400
+        assert sample(i, false) <= 400
+    }
+}

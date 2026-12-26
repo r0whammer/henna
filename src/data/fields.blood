@@ -1,0 +1,85 @@
+namespace henna
+
+fn hex(n: u64) -> str {
+    let digits = "0123456789ABCDEF"
+    let hi = n / 16
+    let lo = n % 16
+    "${digits[hi..hi + 1]}${digits[lo..lo + 1]}"
+}
+
+fn printable(n: u64) -> str {
+    if n < 32 || n > 126 { return "." }
+    let chars = std.bytes.Bytes.new()
+    chars.push_byte(n.to_u8())
+    chars.to_str() ?? "."
+}
+
+fn field_name(n: u64) -> str {
+    if n < 6 { return "Destination MAC" }
+    if n < 12 { return "Source MAC" }
+    if n < 14 { return "EtherType" }
+    if n < 16 { return "Version, header size and service" }
+    if n < 18 { return "IP length" }
+    if n < 20 { return "Identification" }
+    if n < 22 { return "Fragment flags and offset" }
+    if n == 22 { return "Time to live" }
+    if n == 23 { return "Protocol" }
+    if n < 26 { return "IP checksum" }
+    if n < 30 { return "Source address" }
+    if n < 34 { return "Destination address" }
+    if n < 36 { return "Source port" }
+    if n < 38 { return "Destination port" }
+    if n < 42 { return "Sequence number" }
+    if n < 46 { return "Acknowledgment number" }
+    if n == 46 { return "TCP header size" }
+    if n == 47 { return "TCP flags" }
+    if n < 50 { return "Receive window" }
+    if n < 52 { return "TCP checksum" }
+    if n < 54 { return "Urgent pointer" }
+    if n == 54 { return "Record type" }
+    if n < 57 { return "Record version" }
+    if n < 59 { return "Record length" }
+    "Simulated opaque data"
+}
+
+fn address(data: [u8], start: u64) -> str {
+    "${data[start]}.${data[start + 1]}.${data[start + 2]}.${data[start + 3]}"
+}
+
+fn mac(data: [u8], start: u64) -> str {
+    let result = ""
+    for i in 0..6u64 {
+        if i > 0 { result.push(":") }
+        result.push(hex(data[start + i].to_u64()))
+    }
+    move result
+}
+
+// Interpret fields in the fixed demo layout, including both bytes of each port.
+fn decoded(data: [u8], n: u64) -> str requires data.len() == 80 && n < data.len() {
+    if n < 6 { return mac(data, 0) }
+    if n < 12 { return mac(data, 6) }
+    if n < 14 { return "0x0800   /   IPv4" }
+    if n < 16 { return "IPv4   /   20-byte header   /   Default service" }
+    if n < 18 { return "${word(data, 16)} bytes including IP header" }
+    if n < 20 { return "Datagram #${word(data, 18)}" }
+    if n < 22 { return "Do not fragment   /   Offset 0" }
+    if n == 22 { return "${data[22]} hops remaining" }
+    if n == 23 { return "6   /   TCP" }
+    if n < 26 { return "${word(data, 24)}   /   IPv4 header" }
+    if n < 30 { return address(data, 26) }
+    if n < 34 { return address(data, 30) }
+    if n < 36 { return "Local port ${word(data, 34)}" }
+    if n < 38 { return "Remote port ${word(data, 36)}" }
+    if n < 42 { return "First data byte   /   ${word(data, 38) * 65536 + word(data, 40)}" }
+    if n < 46 { return "Next expected byte   /   ${word(data, 42) * 65536 + word(data, 44)}" }
+    if n == 46 { return "20 bytes   /   No TCP options" }
+    if n == 47 { return "PSH + ACK   /   Push and acknowledge" }
+    if n < 50 { return "${word(data, 48)} bytes before scaling" }
+    if n < 52 { return "${word(data, 50)}   /   TCP segment" }
+    if n < 54 { return "No urgent data" }
+    if n == 54 { return "23   /   Application data" }
+    if n < 57 { return "0x0303   /   Legacy record version" }
+    if n < 59 { return "${word(data, 57)} bytes after the record header" }
+    "Payload byte ${n - 59} of 0 - 20"
+}

@@ -45,7 +45,7 @@ services unknown. Choose **Studio LAN** to restore your investigation.
 Henna does not scan networks,
 capture traffic, read capture files or manage remote computers.
 
-See the [roadmap](ROADMAP.md) and [architecture notes](ARCHITECTURE.md).
+See the [roadmap](ROADMAP.md) and [source layout](ARCHITECTURE.md#source-layout).
 
 ## Build on Windows x64
 
