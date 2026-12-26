@@ -1,0 +1,553 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Henna · Working sets and device picker</title><style>
+:root{--bg:var(--background,#0c0f16);--fg:var(--foreground,#edf1f7);--grey:var(--muted-foreground,#abb4c6);--rule:var(--border,#343947);--radius0:var(--radius,9px);--mono:var(--font-mono,Consolas,monospace);--info0:var(--info,#508dea);--error0:var(--destructive,#f95169)}
+*{box-sizing:border-box;scrollbar-width:thin;scrollbar-color:var(--line,var(--rule)) transparent}
+body{color:var(--fg);font:13px/1.4 var(--font-sans,"Segoe UI",sans-serif);margin:0;font-variant-numeric:tabular-nums}
+button,input,select{font:inherit;color:inherit;padding:0;margin:0;border:none;background:transparent;min-width:0}
+button{display:inline-flex;justify-content:center;align-items:center;gap:6px;cursor:pointer;text-align:left;white-space:nowrap}
+button:focus-visible,input:focus-visible,select:focus-visible,[tabindex]:focus-visible{outline:2px solid var(--ring,var(--info0));outline-offset:-2px}
+button:disabled{cursor:default}
+svg{display:block;flex:none}b,strong{font-weight:600}kbd,code{font-family:var(--mono)}.grow{flex:1}small{font-size:11px}
+.line,.bar,.brand,.search,.scope,.top,.sub,.tool,.match,.legend,.device,.desk,.head,.headings,.wide,.tray,.crumbs,.tiny,.scales,.facts{display:flex;align-items:center}
+.line{gap:8px}
+#choices{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+#choices button{border:1px solid var(--rule);padding:10px;gap:12px;border-radius:var(--radius0);font-size:13px;font-weight:600}
+#choices button svg{color:var(--grey)}
+#choices button:hover{background:color-mix(in srgb,var(--fg) 5%,var(--bg))}
+#choices button[aria-pressed=true]{border-color:var(--fg);background:color-mix(in srgb,var(--fg) 9%,var(--bg))}
+#choices button[aria-pressed=true] svg{color:var(--fg)}
+#caption{margin:10px 0 12px;color:var(--grey);font-size:12.5px}
+#app{--ink:var(--fg);--base:color-mix(in srgb,var(--bg) 94%,var(--info0));--muted:color-mix(in srgb,var(--ink) 70%,var(--base));--quiet:color-mix(in srgb,var(--ink) 57%,var(--base));--dim:color-mix(in srgb,var(--ink) 35%,var(--base));--line:color-mix(in srgb,var(--ink) 16%,var(--base));--subline:color-mix(in srgb,var(--ink) 9%,var(--base));--plane:color-mix(in srgb,var(--ink) 3%,var(--base));--raised:color-mix(in srgb,var(--ink) 5%,var(--base));--hi:color-mix(in srgb,var(--info0) 73%,var(--ink));--select:color-mix(in srgb,var(--hi) 13%,var(--base));--bad:color-mix(in srgb,var(--error0) 85%,var(--ink));--slow:color-mix(in srgb,var(--warning,#f6ad4c) 85%,var(--ink));--new:color-mix(in srgb,var(--success,#28d2ac) 83%,var(--ink));--pixel:color-mix(in srgb,var(--ink) 23%,var(--base));--faint:color-mix(in srgb,var(--ink) 7%,var(--base));--neutral:color-mix(in srgb,var(--hi) 33%,var(--pixel));color:var(--ink);border:1px solid color-mix(in srgb,var(--ink) 24%,var(--base));border-radius:var(--radius0);background:var(--base);font:12px/1.35 "Segoe UI",var(--font-sans,sans-serif);letter-spacing:-.06px;overflow:hidden;isolation:isolate}
+#app button:hover:not(:disabled){background-color:var(--subline);color:var(--ink)}#app button.active{color:var(--hi);background:var(--select)}
+#app .top{background:var(--raised);height:41px;padding:0 14px;gap:12px;border-bottom:1px solid var(--line)}
+.brand{font-size:20px;font-weight:650;letter-spacing:-1px;gap:4px}
+.brand svg{color:var(--bad)}
+.sub{gap:7px;color:var(--muted);font-size:11.5px;padding:0 0 0 12px;border-left:1px solid var(--line)}
+.sim,.tiny{font-size:10.5px;color:var(--muted);gap:6px}
+.sim:before{content:'';display:inline-block;width:5px;height:5px;border-radius:100%;margin-right:5px;vertical-align:1px;border:1px solid currentColor}
+
+#app{--rail:164px;--blue:color-mix(in srgb,var(--hi) 68%,var(--new));--sheet:color-mix(in srgb,var(--base) 97%,var(--hi));--mono:var(--font-mono,Consolas,monospace);position:relative}
+#app *{scrollbar-width:thin;scrollbar-color:var(--line) transparent}
+#app button{text-align:left;border-radius:4px}
+#app .icon{width:24px;height:24px;color:var(--muted);flex:none;display:inline-flex;align-items:center;justify-content:center}
+#app .top{gap:10px;padding:0 11px}
+#app .top .brand{padding-right:3px}
+#app .sub{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#app .sub svg{flex:none}
+#app .sim{white-space:nowrap}
+#app small,#app .soft{color:var(--muted);font-size:11px}
+.hint{margin-top:10px;color:var(--grey);font-size:12px}
+#stage{display:grid;grid-template-columns:var(--rail) minmax(0,1fr);height:656px;position:relative}
+#stage.folded{grid-template-columns:0 minmax(0,1fr)}#stage.folded #rail{display:none}
+#rail{display:flex;flex-direction:column;min-width:0;min-height:0;overflow:hidden;background:var(--plane);border-right:1px solid var(--line);position:relative;z-index:4}
+#rail .jump{margin:12px 9px 2px;height:32px;font-size:12px;font-weight:550;display:flex;gap:7px;justify-content:flex-start;align-items:center;padding:0 9px;color:var(--hi);background:var(--select);border:1px solid color-mix(in srgb,var(--hi) 32%,var(--base))}
+#rail .jump kbd{font-size:10px;line-height:15px;padding:0 4px;margin-left:auto;color:var(--muted);border-radius:4px;border:1px solid var(--line)}
+#groups{overflow:auto;flex:1;padding-bottom:15px;min-height:0}
+.eyebrow{color:var(--quiet);letter-spacing:1.1px;font-size:10px;font-weight:600;padding:0 13px;margin-top:20px;margin-bottom:6px;min-height:21px}
+#rail .folder{display:flex;align-items:center;margin:5px 6px 1px;gap:0}
+#rail .folder button{padding:5px 4px;gap:5px;overflow:hidden;justify-content:flex-start;min-width:0;flex:1;font-weight:550;font-size:11.5px}
+#rail .folder .listname{overflow:hidden;text-overflow:ellipsis}
+.folder .qty{margin:0 5px 0 3px;color:var(--quiet);font:10px var(--mono)}
+.folder svg{color:var(--muted)}
+#rail .child{display:flex;flex:none;position:relative;align-items:center;margin:1px 6px;border-radius:4px;min-height:31px}
+#rail .child:before{content:"";height:calc(100% + 1px);width:1px;position:absolute;left:10px;top:-1px;background:var(--line)}
+#rail .child.recent:before{display:none}
+#rail .child button{flex:1;justify-content:flex-start;min-width:0;padding:8px 4px 8px 22px;gap:6px;color:var(--muted);font-weight:400;font-size:11.5px}
+#rail .child.recent button{padding-left:8px}
+#rail .child button span:first-of-type{min-width:0;overflow:hidden;text-overflow:ellipsis}
+#rail .child.now{background:var(--select);box-shadow:inset 2px 0 0 var(--hi)}
+#rail .child.now button,#rail .child.now svg{color:var(--hi)}
+#rail .child .unpin{display:none;position:absolute;right:4px;flex:none;width:19px;height:21px;align-items:center;justify-content:center;padding:0;background:var(--raised);color:var(--ink)}
+#rail .child:hover .unpin,#rail .child:focus-within .unpin{display:flex}
+.pip{display:inline-block;width:6px;height:6px;flex:none;background:currentColor;border-radius:50%;margin:0 3px 0 auto}
+.pip.empty{background:var(--dim)}
+.normal{color:var(--muted)}.bad{color:var(--bad)}.new{color:var(--new)}.slow{color:var(--slow)}
+#rail .end{padding:10px 12px;color:var(--muted);font-size:11px;text-align:left;display:flex;align-items:center;gap:6px;border-top:1px solid var(--line)}
+#rail .emptyText{font-size:11px;color:var(--quiet);padding:3px 10px 5px 27px}
+.spin{transform:rotate(90deg)}.muted{color:var(--muted)}.caption{font-size:11px;color:var(--quiet)}
+#work{position:relative;min-width:0;min-height:0;display:flex;flex-direction:column;overflow:hidden;isolation:isolate}
+#tabs{display:flex;flex:none;height:34px;gap:0;background:var(--raised);border-bottom:1px solid var(--line)}
+.strip{display:flex;align-items:stretch;flex:1;overflow-x:auto;position:relative;scrollbar-width:none!important}
+#tabs .tab{display:flex;gap:0;align-items:center;border-right:1px solid var(--line);color:var(--muted);flex:none}
+.tab button{padding:0 5px 0 10px;height:100%;font-size:11px}
+#tabs .tab .icon{width:21px;margin-right:3px;padding:0;color:var(--quiet)}
+#tabs .tab.here{background:var(--base);color:var(--ink);box-shadow:inset 0 2px 0 var(--hi)}
+.tab.here svg{color:var(--hi)}.tab.explore button:first-child{padding-right:10px}
+#tabs>.icon{align-self:center;margin:0 3px}
+#picker{flex:none;display:flex;flex-direction:column;background:var(--sheet);position:relative;min-height:0}
+#picker[hidden]{display:none!important}#device[hidden]{display:none!important}
+#work.inspector #picker{height:var(--dockSize,343px);border-bottom:1px solid var(--line)}
+#work.tabMode #picker{flex:1;min-height:0}
+#work.floatMode #picker{box-shadow:0 10px 38px color-mix(in srgb,var(--base) 80%,transparent);position:absolute;border:1px solid var(--dim);border-radius:8px;left:10px;right:10px;top:40px;z-index:3;height:423px;overflow:hidden}
+#work.floatMode:has(#picker:not([hidden])):after{content:'';position:absolute;inset:33px 0 0;background:color-mix(in srgb,var(--base) 61%,transparent);pointer-events:auto;z-index:1}
+#picker .findrow{height:38px;display:flex;align-items:center;gap:8px;padding:0 10px;background:var(--plane);border-bottom:1px solid var(--subline);flex:none}
+#picker .findrow .label{display:flex;align-items:center;gap:5px;font-weight:550;font-size:12px}
+#find{display:flex;align-items:center;color:var(--quiet);gap:5px;padding:0 7px;border:1px solid var(--line);border-radius:4px;flex:1;min-width:75px;height:25px;background:var(--base)}
+#find input{font-size:11px;flex:1;outline:none;color:var(--ink)}
+#find input::placeholder{color:var(--quiet)}
+#find:focus-within{border-color:var(--hi)}
+#location{display:flex;align-items:center;justify-content:space-between;padding:0 10px;height:31px;gap:4px;flex:none}
+#location button{font-size:10.8px;padding:3px 5px}
+.breadcrumb{display:flex;align-items:center;gap:3px;color:var(--muted);white-space:nowrap;font-size:11px;min-width:0}
+.breadcrumb b{color:var(--ink);min-width:0;overflow:hidden;text-overflow:ellipsis}
+.breadcrumb .weak{color:var(--quiet);font:10px var(--mono);margin-left:2px}
+#location .modes{display:flex;align-items:center;gap:2px;color:var(--muted)}
+.modes button{font-size:11px}
+#board{margin:0 9px;position:relative;overflow:auto;min-height:0;flex:1;border:1px solid var(--line);border-radius:5px;background:var(--base)}
+#board.withMap{overflow:hidden;display:grid;place-items:center;background-color:var(--plane);background-image:radial-gradient(var(--line) .65px,transparent .8px);background-size:13px 13px}
+#board.withMap>svg{width:100%;height:100%;display:block;max-width:100%;min-height:0}
+#board text{fill:var(--ink);font-family:inherit;font-size:13.5px;font-weight:550;pointer-events:none;user-select:none}
+#board .sm{fill:var(--muted);font-size:11.5px;font-family:var(--mono);font-weight:400}
+#board .tinyTxt{font-size:10px;fill:var(--quiet);font-weight:550;letter-spacing:1px}
+#board .alertTxt{font-size:11px;fill:var(--bad);font-family:var(--mono)}
+#board .hit{cursor:pointer;outline:none}
+#board .hit:hover .panel,#board .hit:focus .panel{stroke:var(--hi);stroke-width:2px;fill:var(--select)}
+#board .hit:hover .scene,#board .hit:focus .scene{stroke:var(--hi);stroke-width:2px}
+#board .hit:hover text:not(.sm),#board .hit:focus text:not(.sm){fill:var(--hi)}
+#board .hit .panel,#board .hit .scene{transition:fill .15s,stroke .15s}
+#picker .legend{display:flex;align-items:center;height:32px;padding:0 10px;gap:7px;flex:none;font-size:10.5px;color:var(--muted)}
+#picker .legend button{border-radius:4px;font-size:10.5px;padding:4px 5px;gap:4px}
+#picker .legend .alert{background:color-mix(in srgb,var(--bad) 10%,var(--sheet));color:var(--bad);border:1px solid color-mix(in srgb,var(--bad) 26%,var(--sheet))}
+.legend .inline{display:inline-flex;gap:5px;align-items:center}
+#picker .legend i{width:6px;height:6px;display:inline-block;background:currentColor;border-radius:2px;flex:none}
+#grip{height:7px;position:absolute;inset:auto 0 -4px;z-index:5;cursor:row-resize;touch-action:none}
+#grip:after{content:'';position:absolute;width:29px;height:3px;border-radius:4px;left:50%;top:2px;transform:translateX(-50%);background:var(--dim)}
+#grip:hover:after{background:var(--hi)}
+#tabRows{display:flex;flex-direction:column;min-height:111px;height:191px;margin:0 10px 9px;border-radius:4px;overflow:auto;position:relative;border:1px solid var(--line)}
+#tabRows[hidden]{display:none}
+.row{display:grid;grid-template-columns:minmax(106px,1.2fr) .9fr .72fr .8fr 27px 48px;gap:6px;padding:0 8px;height:34px;min-height:34px;align-items:center;color:var(--muted);font-size:11px}
+.row+.row{border-top:1px solid var(--subline)}
+.row>span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row .name{color:var(--ink);justify-content:flex-start;padding:3px 0;min-width:0;overflow:hidden;font-weight:500}
+.row .name svg{color:var(--muted)}
+.row.labels{font-size:10.5px;position:sticky;top:0;background:var(--raised);background:color-mix(in srgb,var(--base) 94%,var(--ink));height:25px;min-height:25px;z-index:1}
+.row .open{justify-self:end;color:var(--hi);padding:3px 4px}
+.row .saved{color:var(--new)!important}
+.row .rowState{display:flex;align-items:center;gap:5px}.row .pip{margin:0}
+.emptyBox{display:grid;place-items:center;height:100%;text-align:center;padding:12px;color:var(--muted)}
+#functions{display:flex;align-items:center;gap:6px;min-width:0}
+#functions .assign{position:relative;color:var(--muted);padding:3px 5px;border:1px solid var(--line);border-radius:4px;font-size:10.5px;gap:4px;display:flex;align-items:center;white-space:nowrap}
+select{cursor:pointer;position:absolute;inset:0;width:100%;height:100%;opacity:0}
+option{background:var(--base);color:var(--ink)}
+label:has(select:focus-visible){outline:1px solid var(--hi)}
+
+#device{display:flex;flex:1;flex-direction:column;min-height:0;overflow:auto;container-type:size;background:var(--base);position:relative}
+.profile{display:flex;align-items:center;padding:11px 13px;gap:10px;min-height:61px;flex:none;border-bottom:1px solid var(--line)}
+.profile .type{display:grid;place-items:center;width:34px;height:34px;border:1px solid var(--line);border-radius:7px;background:var(--raised);color:var(--muted)}
+.idTitle{display:flex;align-items:center;gap:9px;font-size:15px;font-weight:600;letter-spacing:-.35px}
+.idTitle .flag{display:flex;align-items:center;gap:5px;letter-spacing:0;font-size:11px;font-weight:500}
+.idTitle .flag .pip{margin:0}
+.profile .meta{color:var(--muted);font-size:11px;margin-top:2px}
+.profile .meta span{font:10.5px var(--mono)}
+.profile .act{color:var(--muted);font-size:11px;padding:5px 8px;border:1px solid var(--line);background:var(--plane)}
+#device .dpanes{display:grid;flex:1;grid-template-columns:1.15fr 1fr;min-height:145px}
+.pane{display:flex;flex-direction:column;min-width:0;min-height:0;overflow:hidden}
+.pane+.pane{border-left:1px solid var(--line)}
+.tool{display:flex;align-items:center;gap:7px;height:32px;flex:none;background:var(--plane);border-bottom:1px solid var(--subline);padding:0 7px 0 11px}
+.tool label{position:relative;display:flex;align-items:center;gap:6px;font-size:11px;font-weight:600}
+.tool label svg{color:var(--muted)}
+.inside{padding:9px 11px;min-height:0;flex:1;display:flex;flex-direction:column;overflow:auto}
+#device .wide{gap:12px}
+#device .speed{display:flex;align-items:center;gap:4px;color:var(--hi);font-weight:550;font-size:14px}
+#device .speed+ .speed{color:var(--new)}
+#device .speed small{font:9px var(--mono)}
+#device .chart{width:100%;flex:1;min-height:51px;max-height:172px;padding:9px 0 4px}
+#device .axis{display:flex;justify-content:space-between;font-size:10px;color:var(--quiet)}.axis span{font:10px var(--mono)}
+.ev{padding:7px 0;font-size:11px;display:flex;gap:6px;align-items:start;border-bottom:1px solid var(--subline)}
+.ev:first-child{padding-top:1px}.ev:last-child{border:0}.ev .pip{margin:4px 1px 0 0;flex:none}
+.ev .when{color:var(--quiet);font:10px var(--mono);margin-left:auto}
+.ev .notice{color:var(--muted);font-size:10.5px;display:block;margin-top:3px}
+.dinfo div{display:flex;justify-content:space-between;gap:5px;font-size:11.5px;padding:7px 0;border-bottom:1px solid var(--subline)}
+.dinfo span{color:var(--muted)}.dinfo code{font-size:10.5px;text-align:right}
+.adddetail{display:none;flex:1;min-height:150px;border-top:1px solid var(--line)}
+#device .dpanes.solo{grid-template-columns:1fr}
+@container(min-height:398px){.adddetail{display:flex}.profile{min-height:74px}#device .inside{padding:13px}#device .dpanes{min-height:210px}.ev{padding:10px 0}.ev .notice{font-size:11px}.idTitle{font-size:17px}}
+#foot{height:25px;background:var(--raised);border-top:1px solid var(--line);display:flex;align-items:center;gap:6px;padding:0 12px;font-size:10.5px;color:var(--muted);white-space:nowrap}
+#foot .footMsg{overflow:hidden;text-overflow:ellipsis}
+#foot .reset{font-size:10.5px;color:var(--muted);padding:2px 5px}
+.atlas{display:grid;grid-template-columns:repeat(4,1fr);gap:7px;height:100%;padding:6px}
+.atlas button{display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;border:1px solid var(--line);padding:6px 7px;gap:5px;min-height:0}
+.atlas button:hover{border-color:var(--hi)}
+.atlas b{font-size:11px;display:flex;align-items:center;justify-content:space-between}
+.atlas small{font-weight:400;font-size:10px}
+.atlas svg{width:100%;height:1px;flex:1;min-height:22px}
+@media(max-width:665px){
+ #app{--rail:146px}.hint{font-size:11px}
+ #choices button{font-size:11.5px;padding:6px 3px;gap:5px}
+ #choices button svg{width:31px}
+ #rail .child button{font-size:10.5px;padding-left:17px}
+ #rail .folder button{font-size:11px}
+ #picker .legend .extra,.profile .act span,.weak,.tab .x{display:none}
+ .row{grid-template-columns:minmax(96px,1.15fr) .96fr .85fr 20px 40px;padding:0 6px;gap:4px}
+ .row .sw{display:none}
+}
+@media(max-width:585px){
+ #choices{gap:5px}#choices button{flex-direction:column;padding:7px 2px;font-size:11.5px}
+ #app .top{gap:7px}.sub{padding-left:6px}
+ #app{--rail:160px}#stage{display:flex;height:630px}#work{flex:1}
+ #rail{position:absolute;inset:0 auto 0 0;width:var(--rail);background:var(--base);box-shadow:6px 0 16px color-mix(in srgb,var(--base) 55%,transparent)}
+ #rail .child button{font-size:11px}
+ #work.inspector #picker{height:var(--dockSize,314px)}
+ #picker .findrow{padding:0 6px;gap:4px}#picker .findrow .label{font-size:11px}
+ #functions .assign{max-width:104px;overflow:hidden;text-overflow:ellipsis;font-size:10px}
+ .profile{padding:8px;gap:6px}.profile .meta{font-size:10px}
+ .profile .type{display:none}.tool label{font-size:10.5px}.tool label svg:first-child{display:none}
+ #app .bar-extra,.top .tiny,.legend .inline,#location .breadcrumb .extratext{display:none}
+ #picker .legend{gap:4px;font-size:10px;padding:0 5px}
+ #picker .legend button{padding:3px;font-size:10px}
+ .inside{padding:8px}#device .wide{gap:6px;flex-wrap:wrap}#device .speed{font-size:12px}.ev{font-size:10.5px}
+ #device .speed small{font-size:8px}.ev .when{font-size:9px}
+ .atlas{grid-template-columns:repeat(2,1fr);overflow:auto}
+ #location{padding:0 6px}#location button{font-size:10.5px;padding:3px 4px}
+ #board.withMap{display:block;overflow:auto}
+ #board.withMap>svg{min-width:490px;height:100%}
+ .row .name svg{display:none}.row{font-size:10.5px}.row .name{font-size:10.5px}
+ #picker .findrow .label svg{display:none}
+ #work.floatMode #picker{height:341px;left:3px;right:3px}
+ .ev .notice{font-size:10px}
+}
+.navText{display:none}
+#app .tabRows .name{color:var(--ink)}
+#app .more{padding:6px 8px;color:var(--hi)}
+#app .icon.saved{color:var(--new)!important}
+#board .sm{font-size:12px}
+#app .zoneCount{font-size:11px;fill:var(--bad)}
+#app .row.labels{color:var(--muted)}
+#app .row .open{min-height:25px}
+#work.floatMode:has(#picker:not([hidden])) #device{pointer-events:none}
+@media(max-width:585px){.navText{display:inline;font-size:11px}#app .icon.navButton{width:auto;padding-right:4px;color:var(--hi)}.top .sim{display:none}.top .brand{font-size:17px}#rail .jump{height:34px}#rail .child button{min-height:34px}.top .sub{font-size:11px}}
+</style></head><body>
+<div id="choices" role="group" aria-label="Picker placement"></div>
+<div id="caption"></div>
+<div id="app">
+<div class="top" id="top"></div>
+<div id="stage">
+<aside id="rail"></aside>
+<div id="work">
+<div id="tabs"></div>
+<div id="picker">
+<div class="findrow"><b class="label">Find devices</b><label id="find"></label><div id="functions"></div></div>
+<div id="location"></div>
+<div id="board"></div>
+<div class="legend" id="legend"></div>
+<div id="tabRows" hidden></div>
+<div id="grip" role="separator" aria-label="Resize picker" tabindex="0" aria-orientation="horizontal"></div>
+</div>
+<div id="device"></div>
+</div>
+</div>
+<div id="foot"></div>
+</div>
+<div class="hint" id="hint"></div>
+<script>
+(()=>{
+const $=id=>document.getElementById(id), txt=n=>n.toLocaleString("en-US"), pad=(n,l=2)=>String(n).padStart(l,"0"), small=()=>innerWidth<541;
+const sites=['Midtown','North HQ','Harbor','Summit','West End','Hillcrest','Lakeside','Depot'], roles=['Laptops','Phones','Cameras','Servers','Sensors'],letters=['MT','HQ','HB','SM','WE','HC','LK','DP'],prefix=['LT','PH','CAM','SRV','SN'];
+const status=['Steady','Offline','Slow','New'],colors=['normal','bad','slow','new'],ink=['var(--neutral)','var(--bad)','var(--slow)','var(--new)'];
+const glyph={logo:'M1 12h5l3-8 5 16 3-8h6',lens:'M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0M15 15l6 6',devices:'M3 4h18v13H3z M12 17v3 M8 20h8',Laptops:'M5 5h14v11H5z M5 16l-3 3h20l-3-3',Phones:'M7 3h10v18H7z M11 18h2',Servers:'M3 4h18v6H3z M3 14h18v6H3z M6 7h1 M6 17h1',Cameras:'M3 6h12v12H3z M15 10l6-3v10l-6-3',Sensors:'M10 12a2 2 0 1 1 4 0 2 2 0 1 1-4 0 M7 7a7 7 0 0 0 0 10m10-10a7 7 0 0 1 0 10M4 4a11 11 0 0 0 0 16M20 4a11 11 0 0 1 0 16',down:'m6 9 6 6 6-6',x:'m6 6 12 12M6 18 18 6',reset:'M4 11a8 8 0 1 1 2 7M4 4v7h7',split:'M3 4h18v16H3z M12 4v16',tabs:'M3 7h18v13H3z M3 7V4h7v3',open:'M3 4h18v16H3z M12 4v16M15 12h4M17 10v4',ar:'m9 6 6 6-6 6',hand:'M6 3v15l4-4 4 7 3-2-4-7 6-1z',ok:'M4 12l5 5L20 6',time:'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0 M12 7v5l3 2',pin:'M14 3l7 7-3 1-4 4-1 5-9-9 5-1 4-4z M8 16l-5 5'};
+function ic(k,n=14){return `<svg aria-hidden="true" width="${n}" height="${n}" viewBox="0 0 24 24" stroke="currentColor" stroke-width="${k==='logo'?2.5:1.7}" stroke-linecap="round" stroke-linejoin="round" fill="none"><path d="${glyph[k]}"/></svg>`}
+function btn(op,label,html,cl='',attr=''){return `<button type="button" data-op="${op}" aria-label="${label}" title="${label}" class="${cl}" ${attr}>${html}</button>`}
+const press=x=>'aria-pressed="'+x+'"';
+let N=5120,devices=[];
+const showTime=m=>'14:'+pad(m),count=(a,k,v)=>a.filter(d=>d[k]===v).length;
+function build(){
+ const lengths=[768,640,704,576,640,480,800,512];
+ devices=[];
+ if(N===5){
+  ['Studio PC','Office laptop','Door camera','Media server','Thermostat'].forEach((name,i)=>devices.push({id:i,name,site:0,role:[0,0,2,3,4][i],ip:'10.0.0.'+(24+i),state:[0,2,1,0,3][i],t:[-1,45,32,-1,7][i],idx:i}));
+ }else{
+ for(let s=0;s<8;s++){
+  let n=lengths[s]*(N/5120),sizes=[.33,.22,.18,.11].map(x=>Math.floor(x*n));
+  sizes.push(n-sizes.reduce((a,b)=>a+b,0));
+  let k=0;
+  sizes.forEach((size,r)=>{
+   for(let j=0;j<size;j++,k++){
+    const d={id:devices.length,site:s,role:r,idx:k,name:letters[s]+'-'+prefix[r]+'-'+pad(j+1,3),ip:'10.'+(s+1)+'.'+Math.floor(k/250)+'.'+(k%250+1),state:0,t:-1};
+    devices.push(d)
+   }
+  })
+ }
+ // Each device has at most one state change in the simulated hour.
+ const event=(s,r,state,t,num,offset=0)=>{
+  const group=devices.filter(d=>d.site===s&&d.role===r);
+  for(let i=0;i<num;i++){
+   let d=group[(offset+i)%group.length];if(d.state)continue;
+   Object.assign(d,{state,t})
+  }
+ };
+ for(let s=0;s<8;s++)for(let r=0;r<5;r++){
+  if(s===2&&r===2)continue;
+  let a=(s*13+r*7+2)%11;
+  event(s,r,a<2?1:a<7?2:3,(s*17+r*13+4)%59,1,(s*41+r*17+11))
+ }
+ event(2,2,1,32,12,16);event(2,3,2,31,3,7);event(1,0,3,8,8,3);event(5,1,2,47,6,4);event(6,0,2,21,4,6);event(7,4,3,54,4,2);event(3,1,3,43,3,21);
+ }
+ for(const d of devices)d.key=[d.name,d.ip,N===5?'Studio LAN':sites[d.site],roles[d.role],status[d.state]].join(' ').toLowerCase()
+}
+const locationOf=d=>N===5?'Studio LAN':sites[d.site];
+const token=d=>`<span class="state ${d.state?colors[d.state]:'dim'}"><i class="dot ${colors[d.state]}"></i>${status[d.state]}</span>`;
+
+
+Object.assign(glyph,{folder:'M3 6h7l2 2h9v12H3z',plus:'M5 12h14M12 5v14',side:'M3 4h18v16H3z M10 4v16',map:'M3 5 9 3l6 2 6-2v16l-6 2-6-2-6 2zM9 3v16M15 5v16',tree:'M9 3h6v5H9zM3 16h6v5H3zM15 16h6v5h-6zM12 8v4M6 16v-4h12v4',back:'M19 12H5m6-6-6 6 6 6',max:'M3 10V4h6m6 0h6v6m0 4v6h-6m-6 0H3v-6',up:'M12 20V4m-6 6 6-6 6 6',dn:'M12 4v16m-6-6 6 6 6-6',grid:'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',list:'M4 5h16M4 12h16M4 19h16',minus:'M4 12h16'});
+build();
+const hb=devices.filter(d=>d.site===2);
+const zones=['Admin','Warehouse','Workshop','Gatehouse','Customs','Loading bay','West pier','East pier','Unplaced'], widths=[14,13,12,10,12,9,8,8,2];
+const nSw=n=>'SW-'+pad(n+1),offline=d=>d.state===1&&d.t===32&&d.site===2;
+const event=hb.filter(offline),others=hb.filter(d=>!offline(d));
+let at=0,countAffected=0;
+for(let sw=0;sw<8;sw++){
+ const held=[],portIndex=[];
+ for(let z=0;z<9;z++)for(let p=0;p<widths[z];p++){
+  let affected=sw===5&&z>=5&&z<=7&&p<4;
+  const d=affected?event[countAffected++]:others[((at++)*167)%692];
+  Object.assign(d,{z,sw,place:p+widths[z]*((sw+z+1)%8)});
+  (affected?held:portIndex).push(d)
+ }
+ portIndex.splice(24,0,...held);portIndex.forEach((d,k)=>d.port=k+1)
+}
+for(const d of devices){
+ if(d.site!==2){d.z=8;d.sw=Math.floor(d.idx/96);d.port=d.idx%96+1}
+ d.key+=' '+nSw(d.sw).toLowerCase()+' '+zones[d.z].toLowerCase()
+}
+const lookup=s=>devices.find(d=>d.name===s).id;
+const demo=lookup('HB-CAM-017'),peer=lookup('HB-CAM-024'),server=lookup('HB-SRV-009');
+const groupTitles=['Pier outage','Site checks','New arrivals'];
+const concepts=['Docked picker','Quick overlay','Explorer tab'];
+const descriptions=['Keep the fleet in view while you work on a device. Drag the divider to resize the picker.','Bring up the picker over the current device. Opening a device returns you to a full page.','Give the inventory its own tab. Return to it with your search and selection intact.'];
+let groups,mode=0,active,tabs,opened,folded,hidden,target,history,query,place,swNum,layer,site,incident,detail,memo,maxTool,notice,backTo,limit,rememberScroll,groupSelect;
+function init(){
+ groups=[[demo,peer,server],['HB-LT-016','HB-CAM-042','HQ-LT-021'].map(lookup),devices.filter(d=>d.state===3).slice(0,2).map(d=>d.id)];
+ active=demo;tabs=[demo,server];opened=true;folded=innerWidth<586;hidden=[false,false,true];target=0;
+ history=['HB-CAM-032','MT-PH-012','LK-LT-003'].map(lookup);
+ query='';site=2;place=-1;swNum=-1;incident=false;layer=1;detail=false;memo={};maxTool=-1;notice='';limit=60;rememberScroll=0;groupSelect=false;
+}
+const dot=d=>`<i class="pip ${d.state?colors[d.state]:'empty'}"></i>`;
+const iconFor=d=>ic(roles[d.role],14);
+const groupChoice=()=>`<label class="assign" title="Choose a project for adding devices">${ic('folder',13)}${groupTitles[target]}${ic('down',10)}<select id="groupSelect" aria-label="Project to save to">${groupTitles.map((s,i)=>`<option value="${i}" ${i===target?'selected':''}>${s}</option>`).join('')}</select></label>`;
+const chips=[
+ '<rect x="2" y="2" width="43" height="26" rx="2"/><path d="M13 2v26M13 16h32M29 16v12"/><rect x="16" y="5" width="26" height="8" fill="currentColor" opacity=".4"/>',
+ '<rect x="2" y="2" width="43" height="26" rx="2"/><path d="M13 2v26M29 2v26"/><rect x="9" y="7" width="26" height="15" rx="2" fill="var(--bg)"/><path d="M12 11h19M12 14h12"/>',
+ '<rect x="2" y="2" width="43" height="26" rx="2"/><path d="M13 2v26m0-19h32M26 2v7"/><path d="M17 13h23m-23 4h23m-23 4h23M14 5h10"/>'
+];
+function rail(){
+ const item=(i,g)=>{
+  const d=devices[i];return `<div class="child ${i===active?'now':''} ${g<0?'recent':''}">${btn('open:'+i,'Open '+d.name,iconFor(d)+'<span>'+d.name+'</span>'+dot(d))}${g<0?'':btn('remove:'+i+':'+g,'Remove from '+groupTitles[g],ic('x',12),'unpin')}</div>`
+ };
+ $('rail').innerHTML=btn('find','Find a device',ic('lens',15)+'Find devices <kbd>/</kbd>','jump')+
+ '<div id="groups"><div class="eyebrow line">PROJECTS</div>'+
+ groups.map((list,g)=>`<div class="folder">${btn('group:'+g,'Toggle '+groupTitles[g],'<span class="'+(hidden[g]?'':'spin')+'">'+ic('ar',11)+'</span>'+ic('folder')+'<span class="listname">'+groupTitles[g]+'</span>','','aria-expanded="'+!hidden[g]+'"')}<span class="qty">${list.length}</span></div>${hidden[g]?'':list.map(id=>item(id,g)).join('')||'<div class="emptyText">No saved devices</div>'}`).join('')+
+ '<div class="eyebrow line">RECENT</div>'+history.filter(v=>!groups.flat().includes(v)).slice(0,4).map(i=>item(i,-1)).join('')+'</div>'+
+ btn('atlas','Open the full inventory',ic('grid')+'All devices <span class="grow"></span><span class="caption">5,120</span>','end');
+}
+function frame(){
+ $('choices').innerHTML=concepts.map((s,i)=>btn('mode:'+i,s,`<svg viewBox="0 0 47 30" width="44" height="29" stroke="currentColor" stroke-width="1.5" fill="none">${chips[i]}</svg><span>${['1','2','3'][i]} · ${s}</span>`,'',press(i===mode))).join('');
+ $('caption').textContent=descriptions[mode];
+ $('top').innerHTML=btn('sidebar','Toggle projects',ic('side',17)+'<span class="navText">Projects</span>','icon navButton')+`<div class="brand">${ic('logo',23)}henna</div><span class="sub">${ic('folder',14)}${groupTitles[target]}</span><span class="grow"></span><span class="sim">Simulation</span>`+btn('find','Search all devices',ic('lens',16),'icon');
+ $('stage').className=folded?'folded':'';
+ $('work').className=['inspector','floatMode','tabMode'][mode];$('device').hidden=opened&&mode===2;$('picker').hidden=!opened;
+ $('grip').hidden=mode!==0;
+ $('tabs').innerHTML='<div class="strip">'+(mode===2?'<div class="tab explore '+(opened?'here':'')+'">'+btn('explorer','Return to finder',ic('grid',13)+'Explorer')+'</div>':'')+tabs.map(id=>{
+ const d=devices[id];return `<div class="tab ${id===active&&!$('device').hidden?'here':''}">${btn('open:'+id,'Open '+d.name,iconFor(d)+d.name)}${tabs.length>1?btn('close:'+id,'Close '+d.name,ic('x',11),'icon x'):''}</div>`
+ }).join('')+'</div>'+btn('find','Open a device',ic('plus',15),'icon')+btn('toggle','Show or hide picker',ic('grid',15),'icon');
+ const c=$('tabs').querySelector('.here');if(c)c.parentNode.scrollLeft=Math.max(0,c.offsetLeft+c.offsetWidth-c.parentNode.clientWidth);
+ $('hint').innerHTML='Choose <b>West pier</b> or a switch. Use <b>+</b> to save a device to a project, or <b>Open</b> to work on it.';
+ foot()
+}
+function foot(){
+ $('foot').innerHTML=ic('tabs',13)+`<span>${tabs.length} open</span><span class="bar-extra">·</span><span class="bar-extra">${groups[target].length} in ${groupTitles[target]}</span><span class="grow"></span><span class="footMsg" role="status">${notice||'Local demo'}</span>`+btn('reset','Reset the demo',ic('reset',12)+' Reset','reset')
+}
+
+
+const R=(x,y,w,h,fill='none',stroke='none',r=0,cl='')=>`<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${fill}" stroke="${stroke}" rx="${r}" class="${cl}"/>`;
+const P=(d,stroke='var(--dim)',width=1,fill='none',dash='')=>`<path d="${d}" fill="${fill}" stroke="${stroke}" stroke-width="${width}" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="${dash}"/>`;
+const T=(x,y,s,cl='',pos='start')=>`<text class="${cl}" x="${x}" y="${y}" text-anchor="${pos}" dominant-baseline="middle">${s}</text>`;
+const C=(x,y,r,color)=>`<circle cx="${x}" cy="${y}" r="${r}" fill="${color}"/>`;
+const hit=(op,label,html)=>`<g class="hit" role="button" tabindex="0" data-op="${op}" aria-label="${label}"><title>${label}</title>${html}</g>`;
+const mapSvg=(w,h,inner)=>`<svg viewBox="0 0 ${w} ${h}" role="group" aria-label="Harbor device map">${inner}</svg>`;
+const shade='var(--neutral)',line='var(--line)',pale='var(--muted)',blank='var(--base)',blue='var(--hi)',red='var(--bad)';
+function pixel(d,x,y,size){
+ let color=d.state?ink[d.state]:shade;
+ const on=offline(d),l=on?size*1.18:size;
+ return (on?`<circle cx="${x}" cy="${y}" r="${size*1.25}" fill="${red}" opacity=".14"/>`:'')+R(x-l/2,y-l/2,l,l,incident&&!on?'var(--line)':color,'none',1.25)
+}
+function plan(){
+ let svg=`<defs><pattern id="sea" width="34" height="16" patternUnits="userSpaceOnUse">${P('M1 3q4 2 8 0t8 0m4 8q3 2 7 0',line,1)}</pattern>
+ <pattern id="stripes" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(35)">${P('M0 0V6',line,2)}</pattern></defs>`;
+ const outline='M0 0H720V203H414V296H0Z';
+ svg+=R(0,0,720,345,'var(--select)')+R(0,0,720,345,'url(#sea)')+P(outline,shade,2,'var(--sheet)');
+ svg+=P('M0 144H720M0 169H720M194 0V144M218 0V144M194 169V296M218 169V296M379 0V144M402 0V144M379 169V295M402 169V295M551 0V144M575 0V144',line,1.7);
+ svg+=P('M0 156H720M206 0V292M390 0V293M563 0V152','var(--dim)',1.35,'none','9 9');
+ for(const x of [177,225,363,410,534,581])for(let j=0;j<5;j++)svg+=R(x,147+j*4,6,1.75,'var(--dim)');
+ for(let i=0;i<10;i++)svg+=R(17+i*16,122,12,12,'url(#stripes)',line,1);
+ for(let i=0;i<3;i++)for(let j=0;j<4;j++)svg+=R(234+i*46,120+j*4.2,42,2.5,line);
+ svg+=T(472,130,'H A R B O R    /    0 3','tinyTxt','middle')+R(584,118,116,17,'url(#stripes)',line,2);
+ svg+=P('M12 287H181M229 287H359M420 195H720',shade,2,'none','3 5');
+ const boat=(x,y,len)=>'<g transform="translate('+x+' '+y+')">'+P('M0 0h15v'+len+'L8 '+(len+12)+'L0 '+len+'Z',shade,1.2,'var(--base)')+R(3,8,9,12,'var(--neutral)')+R(3,24,9,len-26,'url(#stripes)')+'</g>';
+ svg+=boat(549,220,60)+boat(697,234,46)+boat(418,222,38);
+ svg+=T(383,323,'H A R B O R     B A S I N','tinyTxt','middle');
+ const boxes=[[16,13,163,99],[230,13,136,99],[413,13,125,99],[586,13,117,99],[16,182,163,95],[230,182,136,95],[442,188,100,113],[588,188,100,113]];
+ boxes.forEach(([x,y,w,h],z)=>{
+  let ds=hb.filter(d=>d.z===z),n=ds.filter(offline).length;
+  const a=n?red:shade;
+  let inner=(z>5?R(x-5,177,w+10,h+25,'var(--plane)',shade,2)+P('M'+(x-5)+' 310h'+(w+10),shade,3,'none','5 6'):'');
+  inner+=R(x+3,y+3,w,h,'var(--line)','none',3)+R(x,y,w,h,'var(--plane)',a,3,'panel')+T(x+9,y+14,zones[z])+T(x+w-8,y+14,n?'−'+n:ds.length,n?'alertTxt':'sm','end');
+  const col=widths[z],dx=(w-19)/col,dy=(h-29)/8;
+  for(let d of ds)inner+=pixel(d,x+9+dx*(d.place%col+.5),y+24+dy*(Math.floor(d.place/col)+.5),Math.min(dx,dy)*.695);
+  svg+=hit('zone:'+z,zones[z]+' · '+ds.length+' devices · '+n+' affected',inner)
+ });
+ svg+=hit('zone:8','Devices without a mapped location',R(10,306,172,29,'var(--sheet)',shade,4,'panel')+T(21,321,'Unplaced')+T(99,321,'16','sm')+P('M158 316l5 5-5 5',pale,1.8));
+ svg+=P('M389 45l-5 11 5-3 5 3Z',pale,1,pale)+T(389,35,'N','tinyTxt','middle');
+ return mapSvg(720,345,svg)
+}
+function tree(){
+ let svg='';
+ for(let side=0;side<2;side++){
+  let x=side?524:17,edge=side?524:196,t=side?490:230,hub=side?437:283,core=side?391:329;
+  svg+=P('M'+core+' 171H'+hub+'H'+t+'M'+t+' 46V296',shade,2);
+  for(let j=0;j<4;j++){
+   const k=j+side*4,y=11+j*83,cy=y+35,ds=hb.filter(d=>d.sw===k),n=ds.filter(offline).length;
+   svg+=P('M'+edge+' '+cy+'H'+t,n?red:shade,n?2.4:1.7)+C(t,cy,3,n?red:'var(--dim)');
+   let tile=R(x,y,179,70,'var(--sheet)',n?red:shade,6,'panel')+T(x+10,y+15,nSw(k))+T(x+168,y+15,n?n+' affected':'88 devices',n?'alertTxt':'sm','end');
+   ds.forEach(d=>{let p=d.port-1;tile+=pixel(d,x+11+(p%22)*7.5,y+30+Math.floor(p/22)*9.4,5.35)});
+   svg+=hit('switch:'+k,nSw(k)+' · 88 devices · '+n+' affected',tile)
+  }
+  svg+=R(hub-24,150,48,42,'var(--base)',shade,5)+R(hub-15,164,30,12,'var(--raised)',pale,2)+T(hub,207,side?'East':'West','sm','middle');
+  for(let i=0;i<4;i++)svg+=C(hub-9+i*6,170,1.4,blue);
+ }
+ svg+=R(331,142,58,58,'var(--select)',blue,14)+P('M345 171h30m-15-15v30m-10-20-5 5 5 5m20-10 5 5-5 5m-15-15 5-5 5 5m-10 20 5 5 5-5',blue,2)+T(360,222,'Harbor core','','middle')+T(360,240,'704 devices','sm','middle')+T(360,50,'ACCESS SWITCHES','tinyTxt','middle')+T(360,311,'8 SWITCH GROUPS','tinyTxt','middle');
+ return mapSvg(720,345,svg)
+}
+function atlas(){
+ return '<div class="atlas">'+sites.map((name,i)=>{
+ let ds=devices.filter(d=>d.site===i),p=['','','',''];ds.forEach(d=>{let x=d.idx%32*4,y=Math.floor(d.idx/32)*4;p[d.state]+='M'+x+' '+y+'h3v3h-3Z'});
+ return btn('site:'+i,'Browse '+name,`<b>${name}<small>${ds.length}</small></b><svg viewBox="0 0 128 100" preserveAspectRatio="none">${p.map((s,j)=>'<path fill="'+ink[j]+'" d="'+s+'"/>').join('')}</svg>`)
+ }).join('')+'</div>'
+}
+
+
+const visible=()=>devices.filter(d=>(query?query.toLowerCase().trim().split(/\s+/).every(q=>d.key.includes(q)):(site<0||site===d.site)&&(place<0||place===d.z)&&(swNum<0||swNum===d.sw)&&(!incident||offline(d)))).sort((a,b)=>Number(offline(b))-Number(offline(a))||(a.state||4)-(b.state||4)||a.id-b.id);
+function rows(){
+ const r=visible();if(!r.length)return '<div class="emptyBox">No matches. Try another name, site or IP address.</div>';
+ return `<div class="row labels"><span>${txt(r.length)} devices</span><span>${site===2&&!query?'Location':'Site'}</span><span class="sw">Switch</span><span>State</span><span></span><span></span></div>`+r.slice(0,limit).map(d=>{
+ const saved=groups[target].includes(d.id);
+ return `<div class="row">${btn('open:'+d.id,'Open '+d.name,iconFor(d)+d.name,'name')}<span>${query||site!==2?sites[d.site]:zones[d.z]}</span><span class="sw">${nSw(d.sw)}</span><span class="rowState ${colors[d.state]}">${dot(d)}${status[d.state]}</span>${btn('add:'+d.id,(saved?'Already in ':'Save to ')+groupTitles[target],ic(saved?'ok':'plus',14),saved?'icon saved':'icon',saved?'disabled':'')}${btn('open:'+d.id,'Open '+d.name,'Open','open')}</div>`
+ }).join('')+(r.length>limit?btn('more','Show more','Show more devices','more'):'')
+}
+function picker(){
+ if(!opened)return;
+ $('query').value=query;
+ $('functions').innerHTML=groupChoice()+btn('toggle','Close picker',ic('x'),'icon');
+ const zoom=place>=0||swNum>=0,root=site===-1,visual=!query&&!zoom&&!detail;
+ const b=$('board'),list=$('tabRows'),inline=mode===2&&visual;
+ const options=[['grid','Atlas'],['map','Plan'],['tree','Switches']];
+ let trail=btn('atlas','See all eight sites',root?'All sites':ic('back',13)+'<span class="extratext">Atlas</span>');
+ if(query)trail='<b>Search results</b><span class="weak">All 5,120 devices</span>';
+ else if(!root){
+  trail+=ic('ar',11)+(zoom?btn('up','Show '+sites[site],sites[site]):'<b>'+sites[site]+'</b>');
+  if(zoom)trail+=ic('ar',11)+'<b>'+(place>=0?zones[place]:nSw(swNum))+'</b>';
+ }
+ $('location').innerHTML='<div class="breadcrumb">'+trail+'</div><div class="modes">'+(query?btn('clear','Clear search','Clear search'):(site===2?options.slice(1).map(([icon,n],i)=>btn('layer:'+(i+1),i?'Show switch tree':'Show site plan',ic(icon,13)+n,visual&&layer===i+1?'active':'')).join(''):'')+btn('list','List devices',ic('list',14),'icon '+(!visual?'active':'')))+'</div>';
+ const isMap=visual&&!root;
+ b.className=isMap?'withMap':'';
+ b.innerHTML=visual?(root?atlas():layer===1?plan():tree()):rows();
+ list.hidden=!inline;list.innerHTML=inline?rows():'';
+ b.scrollTop=0;list.scrollTop=0;
+ if(isMap&&b.scrollWidth>b.clientWidth)b.scrollLeft=b.scrollWidth-b.clientWidth;
+ $('legend').innerHTML=!query&&site===2?`<span class="inline"><i style="color:var(--neutral)"></i>704 total</span><span class="line"><i class="bad"></i>13 offline</span><span class="line extra"><i class="slow"></i>6 slow</span><span class="grow"></span>${btn('event',incident?'Remove incident filter':'Show cameras that went offline at 14:32',ic(incident?'x':'time',12)+'12 down at 14:32',incident?'alert active':'alert')}`:`<span>${visual&&root?'Select a site to browse its devices.':'Use + to save. Open switches to the device page.'}</span><span class="grow"></span>`;
+}
+function chart(d){
+ let marks='',drop=d.state===1;
+ for(let i=0;i<40;i++){
+  const value=drop&&i>=27?0:11+Math.sin((i+d.id)*.8)*6+((i+d.id)*17)%12+Math.cos(i*.23)*4;
+  marks+=R(i*6,50-value,3.9,value,blue,'none',.7)
+ }
+ return `<div class="wide"><span class="speed">${ic('dn',13)}${drop?'0.0':'1.7'}<small>Mbps</small></span><span class="speed">${ic('up',13)}${drop?'0.0':'5.2'}<small>Mbps</small></span></div><svg viewBox="0 0 240 52" class="chart" preserveAspectRatio="none">${P('M0 6H240M0 28H240M0 50H240',line,.75)}${marks}${drop?P('M162 1V50',red,1,'none','3 3')+P('M162 50H239',red,1.3):''}</svg><div class="axis"><span>−15 min</span><span>${drop?'Offline '+showTime(d.t):'Now'}</span></div>`
+}
+function pane(d,k,config){
+ let v=config[k],name=['Bandwidth','Events','Details','Network path'],icons=['logo','time','devices','tree'];
+ let ev=d.state===1?[[showTime(d.t),'Device offline','Last heartbeat missed'],['14:28','Traffic changed','Upload increased'],['14:16','Device online','Heartbeat received']]:[['14:37','Health updated','Heartbeat received'],['14:30','Inventory updated',d.ip],['14:21','Device online',nSw(d.sw)]];
+ let props=v===2?[['Device',d.name],['Address',d.ip],['Location',zones[d.z]],['State',status[d.state]]]:[['Site',sites[d.site]],['Switch',nSw(d.sw)],['Port',pad(d.port)],['Network',sites[d.site]+' LAN']];
+ let content=v===0?chart(d):v===1?ev.map(([t,title,sub],i)=>`<div class="ev"><i class="pip ${!i&&d.state===1?'bad':'empty'}"></i><span>${title}<span class="notice">${sub}</span></span><span class="when">${t}</span></div>`).join(''):'<div class="dinfo">'+props.map(([a,b])=>`<div><span>${a}</span><code>${b}</code></div>`).join('')+'</div>';
+ return `<div class="pane ${k===2&&maxTool<0?'adddetail':''}"><div class="tool"><label>${ic(icons[v])}${name[v]}${ic('down',11)}<select data-slot="${k}" aria-label="Pane tool">${name.map((s,j)=>`<option value="${j}" ${j===v?'selected':''}>${s}</option>`).join('')}</select></label><span class="grow"></span>${btn('max:'+k,maxTool===k?'Restore panes':'Maximize pane',ic(maxTool===k?'split':'max',12),'icon')}</div><div class="inside">${content}</div></div>`
+}
+function devicePage(){
+ const d=devices[active],config=memo[active]??=[0,1,3];
+ const saved=groups[target].includes(active);
+ $('device').innerHTML=`<div class="profile"><div class="type">${ic(roles[d.role],21)}</div><div><div class="idTitle">${d.name}<span class="flag ${colors[d.state]}">${dot(d)}${status[d.state]}</span></div><div class="meta"><span>${d.ip}</span> &nbsp;·&nbsp; ${sites[d.site]} &nbsp;·&nbsp; ${nSw(d.sw)}</div></div><span class="grow"></span>${btn('locate:'+active,'Find this device in the picker',ic('map',14)+'<span>Locate</span>','act')}${btn('add:'+active,saved?'Saved in '+groupTitles[target]:'Save to '+groupTitles[target],ic(saved?'ok':'plus')+'<span>'+(saved?'Saved':'Save')+'</span>','act',saved?'disabled':'')}</div>`+(maxTool>=0?'<div class="dpanes solo">'+pane(d,maxTool,config)+'</div>':'<div class="dpanes">'+pane(d,0,config)+pane(d,1,config)+'</div>'+pane(d,2,config))
+}
+
+
+function draw(){
+ frame();rail();picker();devicePage()
+}
+function climb(){
+ query='';place=swNum=-1;detail=false;limit=60
+}
+function selectDevice(id){
+ active=id;if(!tabs.includes(id))tabs.push(id);
+ history=[id,...history.filter(n=>n!==id)];maxTool=-1;
+ if(mode!==0)opened=false;
+ notice=devices[id].name+' opened'
+}
+function act(op){
+ const [type,value,extra]=op.split(':'),n=+value;
+ notice='';const scroll=[$('board').scrollTop,$('tabRows').scrollTop,$('board').scrollLeft];
+ if(innerWidth<586&&type!=='sidebar'&&type!=='group'&&type!=='remove')folded=true;
+ switch(type){
+ case 'mode':mode=n;opened=true;break;
+ case 'sidebar':folded=!folded;break;
+ case 'toggle':opened=!opened;break;
+ case 'find':case 'explorer':opened=true;break;
+ case 'group':hidden[n]=!hidden[n];target=n;break;
+ case 'open':selectDevice(n);break;
+ case 'close':tabs=tabs.filter(t=>t!==n);if(active===n)selectDevice(tabs.at(-1));break;
+ case 'remove':groups[+extra]=groups[+extra].filter(i=>i!==n);notice='Removed from '+groupTitles[+extra];break;
+ case 'add':if(!groups[target].includes(n))groups[target].push(n);hidden[target]=false;notice=devices[n].name+' saved to '+groupTitles[target];break;
+ case 'atlas':opened=true;climb();incident=false;site=-1;break;
+ case 'site':climb();site=n;incident=false;detail=n!==2;if(n===2)layer=1;break;
+ case 'layer':climb();layer=n;break;
+ case 'up':climb();break;
+ case 'clear':climb();if(site!==2&&site!==-1)detail=true;break;
+ case 'list':detail=true;break;
+ case 'event':incident=!incident;detail=incident;place=swNum=-1;break;
+ case 'zone':place=n;swNum=-1;limit=60;break;
+ case 'switch':swNum=n;place=-1;limit=60;break;
+ case 'more':limit+=80;break;
+ case 'locate':climb();opened=true;site=devices[n].site;incident=false;query=devices[n].name;break;
+ case 'max':maxTool=maxTool===n?-1:n;break;
+ case 'reset':init();$('work').style.removeProperty('--dockSize');break
+ }
+ draw();
+ if(['add','remove','more','open','close','sidebar','mode','toggle','group','max'].includes(type)){
+  $('board').scrollTop=scroll[0];$('tabRows').scrollTop=scroll[1];$('board').scrollLeft=scroll[2]
+ }
+ if(type==='find'){$('query').focus();$('query').select()}
+}
+$('find').innerHTML=ic('lens',13)+'<input id="query" autocomplete="off" aria-label="Find a device across all sites" placeholder="Name or IP across 5,120">';
+$('query').addEventListener('input',e=>{
+ query=e.target.value;limit=60;picker()
+});
+document.addEventListener('click',e=>{
+ const b=e.target.closest('[data-op]');if(b){act(b.dataset.op);return}
+ if(mode===1&&opened&&e.target.closest('#work')&&!e.target.closest('#picker'))act('toggle')
+});
+document.addEventListener('keydown',e=>{
+ if(e.key==='Escape'){if(query){act('clear')}else if(opened)act('toggle');return}
+ if(e.target.id==='query'){if(e.key==='Enter'&&visible().length)act('open:'+visible()[0].id);return}
+ if(e.key==='/'&&!e.ctrlKey&&!e.metaKey){e.preventDefault();act('find');return}
+ if((e.key==='Enter'||e.key===' ')&&e.target.classList.contains('hit')){e.preventDefault();act(e.target.dataset.op)}
+ if(e.target.id==='grip'&&e.key.startsWith('Arrow')){e.preventDefault();resize($('picker').clientHeight+(e.key==='ArrowDown'?15:-15))}
+});
+document.addEventListener('change',e=>{
+ const el=e.target;
+ if(el.id==='groupSelect'){target=+el.value;hidden[target]=false;act('groupSelect');return}
+ if(el.dataset.slot!==undefined){memo[active][+el.dataset.slot]=+el.value;devicePage()}
+});
+let moving=false;
+function resize(px){$('work').style.setProperty('--dockSize',Math.max(217,Math.min(414,px))+'px')}
+$('grip').onpointerdown=e=>{moving=true;e.preventDefault();$('grip').setPointerCapture(e.pointerId)};
+$('grip').onpointermove=e=>{if(moving)resize(e.clientY-$('picker').getBoundingClientRect().top)};
+$('grip').onlostpointercapture=()=>moving=false;
+init();draw();
+})();
+</script></body></html>
