@@ -37,7 +37,7 @@ language`, `blood guide testing` and `blood guide effects`.
 Treat future configuration, serialization, filtering, search, history and
 transformations as tier 2. Require tier 3 specifications for further untrusted parsing,
 buffer and resource lifetimes, concurrency, authorization, enrollment, integrity,
-retention and privacy.
+retention and privacy. Live sources and persistent storage remain unverified.
 
 ### Offline capture framing (#14)
 
@@ -103,6 +103,45 @@ table covers only binding classification. Sampling does not prove identity
 uniqueness. The source must assign stable unique IDs and supply consistent
 times and provenance. No external ingestion, time aggregation or UI is tested
 by these record checks.
+
+### Offline monitoring lifecycle (#19, tier 3)
+
+Only a fresh trusted Grant while stopped starts a session. Epoch zero is
+reserved and epochs never wrap. A matching source failure stops intake
+immediately. Revoke, Delete and terminal Shutdown stop intake and erase
+all history and view references in the same transition. Shutdown closes
+the tab and absorbs every event. A new grant starts empty. Reports and
+failures never start a session. A report must match both the running
+epoch and current tick. Duplicate observations are idempotent.
+
+The simulation keeps one observation per tick for two ticks. An observation
+at t expires on the first Advance to t+2 or later, even during failure.
+Time never moves backwards. This is a finite example policy, not a live
+retention duration. Assume serialized events, advance before processing
+inputs at a new time, prompt delivery of revocations and clock advances,
+and authentic grant and report identities. A trusted adapter must never
+relabel queued data. Snapshots contain only an epoch and tick. An open
+tab may be empty. Its selection, pin and linked history cursor resolve
+independently against surviving records. Closing drops all three.
+
+The official verify walk in tests/lifecycle_test.blood starts empty and
+uses production monitor_event. It explores epochs 1 and 2, ticks 0 through
+2, all six identities for Report, Restore and Link, both grants and
+failures, three clock inputs, Pin, Close, Revoke, Delete and Shutdown.
+The required graph closes at 377 states and 11,310 edges without cutoffs.
+An independent membership scan checks every arrival including revisits.
+Seed 19 samples 128 traces of 32 events with wider clocks. Named replays
+cover purge and same-tick regrant, stale failures, rollback, partial
+expiry and a jump to the maximum tick. Keep any failing trace or shrunk
+tape as a regression before enabling collection.
+
+This covers one source and one representative tab with a pin and shared
+history cursor. It excludes multiple tabs and sources interacting, actual
+Desk rendering, OS permissions, timers, concurrency, persistence and
+physical erasure. The model stores identities only. Blood's compiler,
+native runtime and verify remain trusted. Neither the checked contract
+nor the samples prove behavior outside the finite domain. The installed
+toolchain has no general static contract proof command.
 
 ### Device panes (#29)
 

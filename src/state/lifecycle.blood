@@ -1,0 +1,74 @@
+namespace henna
+
+// Offline, one source. Epoch zero means no grant. Only trusted control
+// events may issue a new, strictly increasing epoch.
+@derive(Copy, Eq, Hash) enum MonitorPhase { Idle, Running, Failed, Revoked, Shutdown }
+@derive(Copy, Eq, Hash) struct RecordRef { epoch: u64 = 0, tick: u64 = 0 }
+@derive(Copy, Eq, Hash) struct Monitor {
+    phase: MonitorPhase = .Idle, epoch: u64 = 0, now: u64 = 0,
+    records: [RecordRef; 2] = [RecordRef {}, RecordRef {}],
+    open: bool = false, tab: RecordRef = RecordRef {},
+    pin: RecordRef = RecordRef {}, linked: RecordRef = RecordRef {}
+}
+@derive(Copy, Eq, Hash) enum MonitorEvent {
+    Grant(u64), Failure(u64), Report(RecordRef), Advance(u64),
+    Revoke, Delete, Shutdown, Restore(RecordRef), Pin, Link(RecordRef), Close
+}
+
+// A snapshot carries identity only. Never resolve by ring position alone.
+fn retained(m: Monitor, key: RecordRef) -> bool
+    ensures { found => !found || (key.epoch != 0 && key.tick <= m.now && m.now - key.tick < 2) } {
+    key.epoch != 0 && key.epoch == m.epoch && key.tick <= m.now &&
+        m.now - key.tick < 2 && m.records[key.tick % 2] == key
+}
+
+fn clear_monitor(mut m: Monitor, phase: MonitorPhase) {
+    m = Monitor { phase: phase, epoch: m.epoch, now: m.now, open: m.open }
+}
+
+fn monitor_event(mut m: Monitor, event: MonitorEvent) {
+    if m.phase == .Shutdown { return }
+    match event {
+        .Grant(epoch) => {
+            if m.phase != .Running && epoch > m.epoch {
+                clear_monitor(mut m, .Running)
+                m.epoch = epoch
+            }
+        }
+        .Failure(epoch) => {
+            if m.phase == .Running && epoch == m.epoch { m.phase = .Failed }
+        }
+        .Report(key) => {
+            if m.phase == .Running && key.epoch == m.epoch && key.tick == m.now {
+                m.records[key.tick % 2] = key
+            }
+        }
+        .Advance(tick) => {
+            if tick <= m.now { return }
+            m.now = tick
+            for i in 0..2u64 {
+                if !retained(m, m.records[i]) { m.records[i] = RecordRef {} }
+            }
+            if !retained(m, m.tab) { m.tab = RecordRef {} }
+            if !retained(m, m.pin) { m.pin = RecordRef {} }
+            if !retained(m, m.linked) { m.linked = RecordRef {} }
+        }
+        .Revoke => clear_monitor(mut m, .Revoked)
+        .Delete => clear_monitor(mut m, .Idle)
+        .Shutdown => {
+            clear_monitor(mut m, .Shutdown)
+            m.open = false
+        }
+        .Restore(key) => {
+            if retained(m, key) { m.open = true; m.tab = key }
+        }
+        .Pin => { if m.open { m.pin = m.tab } }
+        .Link(key) => { if m.open && retained(m, key) { m.linked = key } }
+        .Close => {
+            m.open = false
+            m.tab = RecordRef {}
+            m.pin = RecordRef {}
+            m.linked = RecordRef {}
+        }
+    }
+}

@@ -96,6 +96,14 @@ skipping observations. Returning to Studio resets the replay.
 
 ## Verification and future sources
 
+[src/state/lifecycle.blood](src/state/lifecycle.blood) simulates a single
+authorized source offline. It is deliberately separate from the fixture
+Desk. A grant epoch and observation tick identify each history entry, so
+reusing a ring slot cannot revive a stale bookmark. Failure leaves retained
+history readable until expiry. Deletion retires the session to prevent a
+queued report from refilling history. See the [safety specification](VERIFICATION.md#offline-monitoring-lifecycle-19-tier-3)
+before connecting any source.
+
 [tests/navigation_test.blood](tests/navigation_test.blood) drives native scene activations, keyboard traversal and resize with a fake shell. Tests in [tests/demo_test.blood](tests/demo_test.blood) check rates and chart bounds. Use the README commands for native rendering and testing.
 
 Keep future OS telemetry outside drawing and state transitions. Feed the same presentation layer from explicit, authorized sources with provenance and collection status. Preserve the offline demo as a deterministic test fixture.
