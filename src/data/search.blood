@@ -1,0 +1,61 @@
+namespace henna
+
+// Search projections. Only the source and local ID together identify a device.
+@derive(Copy, Eq, std.Json)
+struct SearchKey { source: u64, local: u64 }
+
+@derive(Eq, std.Json)
+struct InventoryEntry {
+    key: SearchKey, name: str, address: str, site: str, saved: bool, kbps: u32
+}
+
+@derive(Eq, std.Json)
+struct HistoryEntry {
+    device: SearchKey, event: u64, minute: u64, service: str, message: str
+}
+
+struct InventoryQuery { text: str = "", site: str = "" }
+struct HistoryQuery {
+    service: str = "", text: str = "", first: u64 = 0, last: u64 = 18446744073709551615
+}
+
+// Positions borrow meaning from this snapshot only. Persist selections by key.
+fn inventory_matches(rows: Vec<InventoryEntry>, query: InventoryQuery) -> Vec<u64>
+    ensures { hits => hits.len() <= rows.len() } {
+    let hits = Vec.new<u64>()
+    for i in 0..rows.len() {
+        let row = rows[i]
+        if query.site != "" && query.site != row.site { continue }
+        if query.text == "" || row.name.contains(query.text) || row.address.contains(query.text) {
+            hits.push(i)
+        }
+    }
+    hits
+}
+
+fn history_matches(rows: Vec<HistoryEntry>, key: SearchKey, query: HistoryQuery) -> Vec<u64>
+    ensures { hits => hits.len() <= rows.len() } {
+    let hits = Vec.new<u64>()
+    for i in 0..rows.len() {
+        let row = rows[i]
+        if row.device != key || row.minute < query.first || row.minute > query.last { continue }
+        if query.service != "" && row.service != query.service { continue }
+        if query.text == "" || row.message.contains(query.text) { hits.push(i) }
+    }
+    hits
+}
+
+fn visible_device(rows: Vec<InventoryEntry>, hits: Vec<u64>, key: SearchKey) -> Option<u64> {
+    for i in hits {
+        if i < rows.len() && rows[i].key == key { return .Some(i) }
+    }
+    .None
+}
+
+// At most (2^32 - 1) rows of at most (2^32 - 1) kbps each.
+fn matching_kbps(rows: Vec<InventoryEntry>, query: InventoryQuery) -> u64
+    requires rows.len() <= 4294967295 {
+    let sum = 0u64
+    for i in inventory_matches(rows, query) { sum += rows[i].kbps.to_u64() }
+    sum
+}

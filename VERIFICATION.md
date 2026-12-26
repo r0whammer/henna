@@ -38,6 +38,24 @@ transformations as tier 2. Require tier 3 specifications for untrusted parsing,
 buffer and resource lifetimes, concurrency, authorization, enrollment, integrity,
 retention and privacy. These features have no current verification coverage.
 
+### Inventory and history filters (#13)
+
+Search returns snapshot-local positions in input order. Selection is a
+source and local ID pair, unique within the inventory. A hidden selection
+has no visible position. Site and service names match exactly, text is a
+case-sensitive substring, and minute bounds are inclusive. Reversed bounds
+match nothing. Summing at most 2^32 - 1 unsigned 32-bit rates fits in u64.
+
+In `tests/search_test.blood`, seed 13 samples 512 inventories of 0–9 devices
+with three events per device, two sources, overlapping local IDs, duplicate
+names, saved flags and variable rates. An independent category filter and
+direct sum check original, reversed and cleared views. JSON round trips
+check every field against the source including project membership and
+history. Fixed cases exercise empty input, hidden namesakes, a singleton
+time window and a sum above u32. This covers in-memory projections for
+#30 and #32, excluding UI persistence, untrusted JSON and arbitrary Unicode
+search semantics. The Blood JSON codec is trusted. Sampling is not proof.
+
 ### Device panes (#29)
 
 Layout edits must preserve device and record identity. A single slot per

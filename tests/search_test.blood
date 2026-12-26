@@ -1,0 +1,88 @@
+namespace henna
+
+test "hidden device never falls back to its namesake and clearing restores history" {
+    let a = SearchKey { source: 1, local: 0 }
+    let b = SearchKey { source: 2, local: 0 }
+    let rows = Vec.new<InventoryEntry>()
+    let logs = Vec.new<HistoryEntry>()
+    assert check_search(rows, logs, a, InventoryQuery {}, HistoryQuery {})
+    for key in [a, b] {
+        rows.push(InventoryEntry { key: key, name: "Camera", address: "10.0.0.8",
+            site: if key == a { "Home" } else { "Harbor" }, saved: key == a, kbps: 4294967295 })
+        logs.push(HistoryEntry { device: key, event: 1, minute: 26, service: "Video", message: "Stopped" })
+    }
+    let harbor = InventoryQuery { site: "Harbor" }
+    assert visible_device(rows, inventory_matches(rows, harbor), a) == .None
+    assert visible_device(rows, inventory_matches(rows, InventoryQuery {}), a) == .Some(0)
+    assert matching_kbps(rows, InventoryQuery {}) == 8589934590
+    assert history_matches(logs, a, HistoryQuery { first: 27 }).is_empty()
+    assert check_search(rows, logs, a, harbor, HistoryQuery { first: 26, last: 26 })
+    assert check_search(rows, logs, b, InventoryQuery {}, HistoryQuery {})
+}
+
+// The oracle uses exact fixture categories, independent of substring search.
+fn check_search(rows: Vec<InventoryEntry>, logs: Vec<HistoryEntry>, key: SearchKey,
+    q: InventoryQuery, h: HistoryQuery) -> bool {
+    let before = std.json.encode(rows)
+    let history = std.json.encode(logs)
+    let wanted = Vec.new<u64>()
+    let selected: Option<u64> = .None
+    let total_rate = 0u64
+    for i in 0..rows.len() {
+        let r = rows[i]
+        let text_ok = q.text == "" || (q.text == "am" && r.name == "Camera")
+            || (q.text == ".8" && r.address == "10.0.0.8")
+        if text_ok && (q.site == "" || q.site == r.site) {
+            wanted.push(i)
+            total_rate += r.kbps.to_u64()
+            if key == r.key { selected = .Some(i) }
+        }
+    }
+    let events = Vec.new<u64>()
+    for i in 0..logs.len() {
+        let e = logs[i]
+        if e.device.source == key.source && e.device.local == key.local
+            && h.first <= e.minute && h.last >= e.minute
+            && (h.service == "" || e.service == h.service)
+            && (h.text == "" || (h.text == "top" && e.message == "Stopped")) {
+            events.push(i)
+        }
+    }
+    let hits = inventory_matches(rows, q)
+    let restored = std.json.decode<Vec<InventoryEntry>>(before) catch { _ => return false }
+    let replayed = std.json.decode<Vec<HistoryEntry>>(history) catch { _ => return false }
+    hits == wanted && matching_kbps(rows, q) == total_rate
+        && visible_device(rows, hits, key) == selected
+        && history_matches(logs, key, h) == events
+        && inventory_matches(rows, InventoryQuery {}).len() == rows.len()
+        && rows == restored && logs == replayed
+}
+
+test "generated inventory and service history preserve identity through filters and reorder" {
+    verify.property(seed: 13, trials: 512) { mut t =>
+        let rows = Vec.new<InventoryEntry>()
+        let logs = Vec.new<HistoryEntry>()
+        let n = t.pick(10)
+        for i in 0..n {
+            let key = SearchKey { source: i % 2, local: i / 2 }
+            rows.push(InventoryEntry { key: key, name: if i < 2 || t.bool() { "Camera" } else { "TV" },
+                address: if t.bool() { "10.0.0.8" } else { "10.0.0.9" },
+                site: if t.bool() { "Harbor" } else { "Home" }, saved: t.bool(),
+                kbps: if i < 2 { 4294967295 } else { t.draw<u32>() } })
+            for j in 0..3u64 {
+                logs.push(HistoryEntry { device: key, event: j, minute: 25 + j,
+                    service: if t.bool() { "Video" } else { "Clock" },
+                    message: if t.bool() { "Stopped" } else { "Running" } })
+            }
+        }
+        let key = SearchKey { source: t.pick(2), local: t.pick(3) }
+        let q = InventoryQuery { text: match t.pick(4) { 0 => "", 1 => "am", 2 => ".8", _ => "absent" },
+            site: if t.bool() { "" } else { "Harbor" } }
+        let h = HistoryQuery { service: if t.bool() { "" } else { "Video" },
+            first: 24 + t.pick(5), last: 24 + t.pick(5), text: if t.bool() { "" } else { "top" } }
+        let reverse = Vec.new<InventoryEntry>()
+        for i in 0..n { reverse.push(rows[n - 1 - i].clone()) }
+        check_search(rows, logs, key, q, h) && check_search(reverse, logs, key, q, h)
+            && check_search(reverse, logs, key, InventoryQuery {}, HistoryQuery {})
+    }
+}
