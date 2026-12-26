@@ -12,6 +12,33 @@ from the open tabs and use **Ports** as the device landing view. The full
 **Services & Logs** tab opens on **Changes**. Only explicitly linked panes
 follow an event's time.
 
+## Platforms
+
+Platform milestones run alongside the feature phases below. Windows x64 is
+the tested prototype. The first goal across desktop and browser is the same
+offline investigation workflow with simulated data. Live telemetry depends
+on each host's capabilities and permissions.
+
+### [Native desktop](https://github.com/r0whammer/henna/milestone/6)
+
+- [#54](https://github.com/r0whammer/henna/issues/54) Separate host effects from shared Blood data and state.
+- [#55](https://github.com/r0whammer/henna/issues/55) Verify the Windows x64 workflow alongside the hardware and packaging work in #7 and #27.
+- [#56](https://github.com/r0whammer/henna/issues/56) Build, package and verify the native Linux app.
+- [#57](https://github.com/r0whammer/henna/issues/57) Build, package and verify the native macOS app.
+
+### [Browser with Blood and WebAssembly](https://github.com/r0whammer/henna/milestone/7)
+
+- [#58](https://github.com/r0whammer/henna/issues/58) Compile Blood to WASM and load Harbor in a browser without a native app.
+- [#59](https://github.com/r0whammer/henna/issues/59) Connect input, resizing and timers. Verify interactive investigations across browsers.
+
+### [Mobile apps](https://github.com/r0whammer/henna/milestone/8)
+
+Longer term, bring the shared workspace to phones with touch navigation
+and test how investigations survive suspension and resume.
+
+- [#60](https://github.com/r0whammer/henna/issues/60) Build, install and verify the Android app.
+- [#61](https://github.com/r0whammer/henna/issues/61) Build, install and verify the iOS app.
+
 ## [Phase 1 - Native foundation](https://github.com/r0whammer/henna/milestone/1)
 
 - [#1](https://github.com/r0whammer/henna/issues/1) Verify Windows x64 build, native tests, launch and headless rendering.

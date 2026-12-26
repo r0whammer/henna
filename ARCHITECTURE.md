@@ -2,6 +2,20 @@
 
 Henna is one Blood package in the henna namespace. The only runtime dependency is Blood's native UI package. The window host runs in [src/main.blood](src/main.blood). No background service, network access or persistent store is required.
 
+## Platform boundaries
+
+The current host opens a native window on Windows x64. The
+[platform roadmap](ROADMAP.md#platforms) calls for native Linux and macOS
+hosts, a browser host for Blood compiled to WebAssembly and, later, Android
+and iOS apps.
+
+Keep device identity, history, selection and replay transitions in shared
+Blood code. Hosts translate keyboard, pointer or touch input into actions
+and supply time, rendering and lifecycle events. For example, a host
+schedules a replay tick, and the shared clock decides whether it is stale.
+Keep access to files and telemetry explicit per host. A viewer can use the
+simulated workspace even when a collection source is unavailable.
+
 ## Source layout
 
 [Source records](src/data/records.blood) define the offline data vocabulary

@@ -1,7 +1,12 @@
 # Henna
 
-Henna is an offline Windows x64 network observability prototype written in
-[Blood](https://github.com/anomalyco/blood) with its native UI framework.
+Henna is a network observability app written in [Blood](https://github.com/anomalyco/blood).
+The current **Windows x64 prototype** runs offline with simulated data.
+Use it to explore devices, trace service changes and inspect sample packets.
+
+The [platform roadmap](ROADMAP.md#platforms) targets native apps for
+**Windows, Linux and macOS** and a browser app built with **Blood compiled
+to WebAssembly (WASM)**. Android and iOS apps are longer-term goals.
 
 ![Harbor camera with local port history and service messages](preview.png)
 
