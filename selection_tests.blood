@@ -1,0 +1,144 @@
+namespace vein
+
+// Check relational obligations on every edge, including arrivals at visited states.
+fn respects_selection(before: State, msg: Msg, after: State) -> bool {
+    if after.selected >= device_count() || after.app >= 2 || after.flow >= 2 || after.offset >= 80 { return false }
+    if after.selected != before.selected && after.app != 0 { return false }
+    let parent_changed = after.selected != before.selected || after.app != before.app
+    if parent_changed && after.flow != 0 { return false }
+    let packet_changed = parent_changed || after.flow != before.flow
+    if packet_changed && after.offset != 0 { return false }
+    if !packet_changed && !(msg is .Offset(_)) && before.offset != after.offset { return false }
+    if (before.short != after.short) != (msg == .Range) { return false }
+    match msg {
+        .Range => !packet_changed && before.page == after.page
+        .Go(page) => after.page == page && !packet_changed
+        .Pick(i) => after.page == before.page && picked(before, after, i)
+        .Profile(i) => if i >= device_count() { before == after } else { after.page == .Devices && picked(before, after, i) }
+        .App(i) => if i >= 2 { before == after } else {
+            after.page == .Traffic && after.selected == before.selected && after.app == i &&
+                (before.app != i || before.flow == after.flow)
+        }
+        .Connect(i) => if i >= 2 { before == after } else {
+            before.page == after.page && !parent_changed && after.flow == i
+        }
+        .Offset(i) => !packet_changed && before.page == after.page &&
+            after.offset == (if i < 80 { i } else { before.offset })
+    }
+}
+
+fn picked(before: State, after: State, i: u64) -> bool {
+    if i < device_count() && i != before.selected { return after.selected == i }
+    before.selected == after.selected && before.app == after.app && before.flow == after.flow
+}
+
+// Include the verdict in the key so a bad edge to an otherwise valid state
+// cannot be discarded by the explorer's visited-state check.
+@derive(Eq, Hash, Copy)
+struct Arrival { state: State, valid: bool }
+struct Investigation {}
+
+impl verify.Model<Arrival, Msg> for Investigation {
+    fn init(_m: Self, mut out: Vec<Arrival>) {
+        out.push(Arrival { state: State {}, valid: true })
+    }
+    fn actions(_m: Self, _s: Arrival, mut out: Vec<Msg>) {
+        out.push(.Range)
+        out.push(.Go(.Overview))
+        out.push(.Go(.Devices))
+        out.push(.Go(.Traffic))
+        out.push(.Go(.Capture))
+        // Include the first invalid index for each input.
+        for i in 0..7u64 { out.push(.Pick(i)); out.push(.Profile(i)) }
+        for i in 0..3u64 { out.push(.App(i)); out.push(.Connect(i)) }
+        for i in 0..81u64 { out.push(.Offset(i)) }
+    }
+    fn step(_m: Self, at: Arrival, msg: Msg) -> Option<Arrival> {
+        let next = at.state
+        update(mut next, msg)
+        .Some(Arrival { state: next, valid: respects_selection(at.state, msg, next) })
+    }
+    fn check(_m: Self, at: Arrival, mut broken: Vec<verify.FailureId>) {
+        if !at.valid { broken.push(verify.FailureId.invariant("selection", .Custom("invalid transition"))) }
+    }
+}
+
+@tag("model")
+test "all demo investigation transitions" {
+    let spec = verify.spec<Investigation, Arrival, Msg>(Investigation {})
+    let graph = spec.explore(.{ name: "investigation", deadlock: true })
+    let states = 4u64 * 6 * 2 * 2 * 80 * 2
+    assert graph.states_len() == states
+    assert graph.generated_edges() == states * 106
+}
+
+test "selection survives generated message sequences" {
+    verify.property(seed: 1482, trials: 200) { mut t =>
+        let s = State {}
+        let ok = true
+        for _ in 0..32u64 {
+            let i = if t.bool() { t.draw<u64>() } else { t.pick(8) }
+            let msg: Msg = match t.pick(7) {
+                0 => .Pick(i)
+                1 => .Profile(i)
+                2 => .App(i)
+                3 => .Connect(i)
+                4 => .Offset(if t.bool() { t.pick(81) } else { i })
+                5 => .Go(.Capture)
+                _ => .Range
+            }
+            let before = s
+            update(mut s, msg)
+            if !respects_selection(before, msg, s) { ok = false }
+        }
+        ok
+    }
+}
+
+test "out of range profile cannot open a stale device" {
+    let start = State { page: .Capture, selected: 5, app: 1, flow: 1, offset: 79 }
+    let s = start
+    update(mut s, .Profile(device_count()))
+    assert s == start
+}
+
+test "displayed layers partition every frame and identify each byte" {
+    for i in 0..device_count() {
+        for slot in 0..4u64 {
+            let f = connection(i, slot / 2, slot % 2)
+            let bytes = frame(i, f)
+            assert layer_start(0) == 0
+            assert layer_start(4) == bytes.len()
+            for layer in 0..4u64 {
+                let start = layer_start(layer)
+                let end = layer_start(layer + 1)
+                assert start < end && end <= bytes.len()
+                for pos in start..end {
+                    assert FrameOffset.check(pos) is .Some(_)
+                    assert layer_at(pos) == layer
+                    assert decoded(bytes, pos).len() > 0
+                }
+            }
+            assert FrameOffset.check(bytes.len()) is .None
+        }
+    }
+}
+
+test "inventory and flow accounting agree for generated device subsets" {
+    verify.property(seed: 311, trials: 128) { mut t =>
+        let incoming = 0u64
+        let outgoing = 0u64
+        let combined = 0u64
+        for i in 0..device_count() {
+            if t.bool() {
+                let d = device(i)
+                incoming += d.down
+                outgoing += d.up
+                for slot in 0..4u64 {
+                    combined += connection(i, slot / 2, slot % 2).kbps
+                }
+            }
+        }
+        combined == (incoming + outgoing) * 100 && incoming <= total(true) && outgoing <= total(false)
+    }
+}

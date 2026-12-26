@@ -22,3 +22,25 @@ frame.blood constructs one outbound 80-byte Ethernet frame per flow including IP
 navigation_test.blood drives native scene activations with a fake shell. Tests in demo.blood check rates and chart bounds. Use the README commands for native rendering and testing.
 
 Keep future OS telemetry outside drawing and state transitions. Feed the same presentation layer from explicit, authorized sources with provenance and collection status. Preserve the offline demo as a deterministic test fixture.
+
+## Correctness boundaries
+
+The window adapter forwards messages to the effect-free `update` function.
+An invalid profile used to navigate to the previous device. All invalid
+indices now leave the whole state unchanged so a rejected selection cannot
+present stale context as a successful request. The model calls this same
+reducer and audits the before/after relationship independently. It starts
+at the default state. Arbitrary struct construction bypasses the reducer.
+
+The fixed frame builder owns its buffer. The inspector borrows the bytes,
+and only accepts offsets within this layout. Layer boundaries are half-open
+internally. Subtract one only when displaying the inclusive last byte.
+Keep external data out of these trusted helpers until lengths and structure
+have been validated with recoverable errors. Introduce source-specific
+validated types as soon as the fixed fixture assumptions stop holding.
+
+Keep algorithms pure and model resource lifetimes with explicit transitions.
+Use Blood effects at the network, clock, randomness, storage and OS boundaries.
+Supply test layers or recorded inputs there so failures can be replayed.
+Keep visibility and permission decisions in deterministic policy functions.
+The [verification inventory](VERIFICATION.md) records what these checks cover.

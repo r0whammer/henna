@@ -1,14 +1,18 @@
 namespace vein
 
-fn layer_start(i: u64) -> u64 {
+type FrameOffset = u64 where self < 80
+
+fn layer_start(i: u64) -> u64 requires i <= 4 ensures { n => n <= 80 } {
     match i { 0 => 0, 1 => 14, 2 => 34, 3 => 54, _ => 80 }
 }
 
-fn layer_at(offset: u64) -> u64 {
+fn layer_at(offset: u64) -> u64 requires offset < 80 ensures { i => i < 4 } {
     if offset < 14 { 0 } else if offset < 34 { 1 } else if offset < 54 { 2 } else { 3 }
 }
 
-fn word(data: [u8], pos: u64) -> u64 {
+fn word(data: [u8], pos: u64) -> u64
+    requires pos < data.len() && data.len() - pos >= 2
+    ensures { n => n <= 65535 } {
     data[pos].to_u64() * 256 + data[pos + 1].to_u64()
 }
 
@@ -24,7 +28,9 @@ fn pseudo(data: [u8]) -> u64 {
 }
 
 // Outbound Ethernet frame, no FCS. The TLS body is synthetic opaque data.
-fn frame(i: u64, f: Flow) -> Vec<u8> {
+fn frame(i: u64, f: Flow) -> Vec<u8>
+    requires i < device_count() && f.id < 24 && f.host <= 255 && f.local <= 65535 && f.remote <= 65535
+    ensures { bytes => bytes.len() == 80 } {
     let b = std.bytes.Bytes.new()
     b.push_u32_be(0x02000000)
     b.push_u16_be(1)

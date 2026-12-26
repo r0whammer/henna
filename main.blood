@@ -1,8 +1,8 @@
 namespace vein
 
-@derive(Copy, Eq) enum Page { Overview, Devices, Traffic, Capture }
+@derive(Copy, Eq, Hash) enum Page { Overview, Devices, Traffic, Capture }
 @derive(Copy, Eq) enum Msg { Go(Page), Pick(u64), Profile(u64), App(u64), Connect(u64), Offset(u64), Range }
-@derive(Copy) struct State {
+@derive(Copy, Eq, Hash) struct State {
     page: Page = .Overview, selected: u64 = 0, app: u64 = 0, flow: u64 = 0, offset: u64 = 0, short: bool = false
 }
 
@@ -18,6 +18,7 @@ fn update(mut s: State, msg: Msg) {
             }
         }
         .Profile(i) => {
+            if i >= device_count() { return }
             update(mut s, .Pick(i))
             s.page = .Devices
         }
@@ -37,7 +38,7 @@ fn update(mut s: State, msg: Msg) {
                 s.offset = 0
             }
         }
-        .Offset(i) => { if i < layer_start(4) { s.offset = i } }
+        .Offset(i) => { if FrameOffset.check(i) is .Some(_) { s.offset = i } }
         .Range => s.short = !s.short
     }
 }

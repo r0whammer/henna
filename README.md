@@ -42,6 +42,15 @@ blood build -o Vein.exe
 Use native tests because the UI scene tests require host effects.
 To refresh the screenshot, run `.\Vein.exe --headless-render preview.png --frames 2`.
 
+## Correctness
+
+Vein keeps investigation logic deterministic and verifies it with Blood.
+`blood check` checks types and ownership. `blood test` runs native scene tests,
+generated properties and the exhaustive demo selection model. Use
+`blood test --tag model` for the model alone. The official `verify` package
+is test-only. See [verification](VERIFICATION.md) for coverage, assumptions,
+timings and reproduction steps.
+
 ## License
 
 Vein is licensed under the [MIT License](LICENSE).

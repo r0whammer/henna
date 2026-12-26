@@ -142,7 +142,7 @@ fn mac(data: [u8], start: u64) -> str {
 }
 
 // Interpret fields in the fixed demo layout, including both bytes of each port.
-fn decoded(data: [u8], n: u64) -> str {
+fn decoded(data: [u8], n: u64) -> str requires data.len() == 80 && n < data.len() {
     if n < 6 { return mac(data, 0) }
     if n < 12 { return mac(data, 6) }
     if n < 14 { return "0x0800   /   IPv4" }
