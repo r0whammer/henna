@@ -29,3 +29,7 @@ blood build -o Vein.exe
 
 Use native tests because the UI scene test requires host effects.
 To refresh the screenshot, run `.\Vein.exe --headless-render preview.png --frames 2`.
+
+## License
+
+Vein is licensed under the [MIT License](LICENSE).
