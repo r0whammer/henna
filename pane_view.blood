@@ -1,0 +1,102 @@
+namespace henna
+
+fn tool_name(i: u64) -> str { if i == 0 { "Traffic" } else { "Capture" } }
+
+fn dock_view(mut v: ui.View<Msg>, s: State, dock: Dock, width: f32, height: f32) {
+    let l = dock.layout
+    let id = s.selected
+    let first = if l.reverse { 1u64 } else { 0u64 }
+    let both = l.open[0] && l.open[1]
+    let across = both && l.split == .Across && width >= 856.0
+    let down = both && l.split == .Down
+    v.row("layout", ui.Box { gap: 5.0 }) { mut v =>
+        action(mut v, "across", "Columns", .Dock(id, .Arrange(.Place(.Across))))
+        action(mut v, "down", "Rows", .Dock(id, .Arrange(.Place(.Down))))
+        action(mut v, "tabs", "Tabs", .Dock(id, .Arrange(.Place(.Tabs))))
+        action(mut v, "swap", "Swap", .Dock(id, .Arrange(.Swap)))
+        if across || down {
+            action(mut v, "shrink", "-", .Dock(id, .Arrange(.Shrink)))
+            action(mut v, "grow", "+", .Dock(id, .Arrange(.Grow)))
+        }
+    }
+    v.row("tools", ui.Box { gap: 8.0, align: .Center }) { mut v =>
+        for pos in 0..2u64 {
+            let i = if pos == 0 { first } else { 1 - first }
+            let title = if dock.tools[i].pinned { "${tool_name(i)}  #${dock.tools[i].subject.sample_id}" } else { tool_name(i) }
+            let style = interactive(mut v, l.open[i] && (across || down || i == l.focus))
+            v.row_ix(i, ui.Box { style: style, w: .Hug }) { mut v =>
+                v.on_click(.Dock(id, .Arrange(.Show(i))))
+                label(mut v, "name", if l.open[i] { title } else { "+ $title" }, if dock.tools[i].pinned { violet() } else if l.open[i] { snow() } else { cyan() }, 14.0)
+            }
+        }
+        v.space()
+        if across || down { label(mut v, "ratio", "${l.share * 10}%  /  ${100 - l.share * 10}%", muted(), 13.0) }
+    }
+    let fraction = l.share.to_f32() / 10.0
+    if across {
+        let left = (width - 12.0) * fraction
+        v.row("columns", ui.Box { gap: 12.0 }) { mut v =>
+            tool_view(mut v, s, dock, first, left, height)
+            tool_view(mut v, s, dock, 1 - first, width - left - 12.0, height)
+        }
+    } else if down {
+        let top = (height - 12.0) * fraction
+        v.col("rows", ui.Box { gap: 12.0 }) { mut v =>
+            tool_view(mut v, s, dock, first, width, top)
+            tool_view(mut v, s, dock, 1 - first, width, height - top - 12.0)
+        }
+    } else if l.open[l.focus] { tool_view(mut v, s, dock, l.focus, width, height) }
+    else { label(mut v, "empty", "Choose a tool above to reopen it.", muted(), 15.0) }
+}
+
+fn tool_view(mut v: ui.View<Msg>, current: State, dock: Dock, i: u64, width: f32, height: f32) {
+    let tool = dock.tools[i]
+    let s = subject(current, tool)
+    let id = s.selected
+    let f = connection(id, s.app, s.flow)
+    let sample_no = packet_id(f, s.packet)
+    let card = panel(mut v)
+    v.col(tool_name(i), ui.Box { w: .Fixed(width), h: .Fixed(height), gap: 6.0 }) { mut v =>
+        v.row("heading", ui.Box { align: .Center, gap: 5.0 }) { mut v =>
+            label(mut v, "name", "${tool_name(i)}  /  #$sample_no", if tool.pinned { violet() } else { cyan() }, 15.0)
+            v.space()
+            action(mut v, "pin", if tool.pinned { "Unpin" } else { "Pin" }, .Dock(id, .Pin(i)))
+            action(mut v, "close", "Close", .Dock(id, .Arrange(.Close(i))))
+        }
+        v.scroll("body-$id", ui.Box { h: .Fill, gap: 10.0 }) { mut v =>
+            v.col("record", card) { mut v =>
+                label(mut v, "endpoint", "${application(id, s.app).name}  /  ${endpoint(f)}", snow(), 14.0)
+                if i == 0 {
+                    label(mut v, "flow", "Local ${f.local}   /   ${bandwidth(f.kbps)}", muted(), 14.0)
+                    if !tool.pinned {
+                        v.row("flow-controls", ui.Box { gap: 6.0 }) { mut v =>
+                            action(mut v, "app", "Switch app", .App(1 - s.app))
+                            action(mut v, "flow", "Switch flow", .Connect(1 - s.flow))
+                        }
+                    }
+                } else {
+                    let bytes = frame(id, f, s.packet)
+                    label(mut v, "byte", "Byte ${s.offset}   /   ${hex(bytes[s.offset].to_u64())}   /   ${field_name(s.offset)}", snow(), 14.0)
+                    if !tool.pinned {
+                        v.row("bytes", ui.Box { gap: 6.0 }) { mut v =>
+                            action(mut v, "prev", "Previous byte", .Nudge(-1))
+                            action(mut v, "next", "Next byte", .Nudge(1))
+                        }
+                    }
+                }
+                if !tool.pinned {
+                    v.row("packets", ui.Box { gap: 6.0 }) { mut v =>
+                        for p in 0..packet_count() { action(mut v, "packet-$p", "#${packet_id(f, p)}", .Packet(p)) }
+                    }
+                }
+                let t = pane_time(dock, i)
+                label(mut v, "sample", "LAN down  /  ${rate(sample(t, true))}  /  ${(30 - t) * 30}s ago", muted(), 14.0)
+                v.row("time", ui.Box { gap: 5.0 }) { mut v =>
+                    action(mut v, "link", if tool.linked { "Unlink time" } else { "Link time" }, .Dock(id, .Link(i)))
+                    if t > 0 { action(mut v, "prev", "-30s", .Dock(id, .Time(i, t - 1))) }
+                    if t < 30 { action(mut v, "next", "+30s", .Dock(id, .Time(i, t + 1))) }
+                }
+            }
+        }
+    }
+}

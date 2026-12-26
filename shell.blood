@@ -31,6 +31,10 @@ fn draw(s: State, mut v: ui.View<Msg>) {
 
 fn draw_desk(d: Desk, mut v: ui.View<Msg>) {
     let s = d.current
+    let id = focused(d.book)
+    let has_tab = id < 6 && !s.replay.active
+    let panes = has_tab && d.docks[id].enabled
+    let height = v.height()
     let width = v.width()
     let wide = width >= 900.0
     let pad: f32 = if wide { 26.0 } else { 14.0 }
@@ -51,13 +55,14 @@ fn draw_desk(d: Desk, mut v: ui.View<Msg>) {
                 label(mut v, "mode", "Simulated data", muted(), 13.0)
             }
         }
-        v.col("main", ui.Box { h: .Fill, gap: 16.0, pad: ui.Insets.all(pad) }) { mut v =>
+        v.col("main", ui.Box { h: .Fill, gap: if panes { 8.0 } else { 16.0 }, pad: ui.Insets.all(pad) }) { mut v =>
             if !wide {
                 v.row("tabs", ui.Box { gap: 4.0 }) { mut v => tabs(mut v, s.page) }
             }
             v.row("header", ui.Box { align: .Center, gap: 8.0 }) { mut v =>
-                label(mut v, "title", heading(s.page), snow(), 26.0)
+                label(mut v, "title", if panes { "Panes" } else { heading(s.page) }, snow(), 26.0)
                 v.space()
+                if has_tab { action(mut v, "panes", if panes { "Back" } else { "Panes" }, .Dock(id, .Toggle)) }
                 if !wide && !s.replay.active { action(mut v, "projects", "Projects", .Work(.Projects)) }
                 else { label(mut v, "mode", "DEMO", muted(), 12.0) }
                 action(mut v, "replay", if s.replay.active { "Studio LAN" } else { "Camera replay" }, .Replay(.Switch))
@@ -67,6 +72,10 @@ fn draw_desk(d: Desk, mut v: ui.View<Msg>) {
                 v.scroll("projects", ui.Box { h: .Fill, gap: 4.0 }) { mut v => project_list(d.book, mut v) }
                 return
             } else if focused(d.book) < 6 { tab_strip(d, mut v, content) }
+            if panes {
+                dock_view(mut v, s, d.docks[id], content, height - (if wide { 304.0 } else { 326.0 }))
+                return
+            }
             // A compact selection should reveal the detail above the inventory.
             let scroll_key = if s.replay.active { "Harbor-${heading(s.page)}" } else if content < 710.0 && s.page != .Overview { "${heading(s.page)}-${s.selected}" } else { heading(s.page) }
             v.scroll(scroll_key, ui.Box { h: .Fill, gap: 16.0 }) { mut v =>

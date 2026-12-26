@@ -38,6 +38,27 @@ transformations as tier 2. Require tier 3 specifications for untrusted parsing,
 buffer and resource lifetimes, concurrency, authorization, enrollment, integrity,
 retention and privacy. These features have no current verification coverage.
 
+### Device panes (#29)
+
+Layout edits must preserve device and record identity. A single slot per
+tool prevents duplicates. Only Show and Close change membership. Focus
+must identify an open tool whenever one exists. Resize is bounded to
+40/50/60 percent. A pinned subject must survive working packet changes,
+moves, closes and tab switches. Replay cannot edit a suspended dock.
+
+The verify walk in dock_test.blood exercises production edit_layout over
+three modes, two orders, three sizes and five membership/focus states.
+Twelve actions include both tools and the first invalid index for Show
+and Close. The required graph is 90 states and 1,080 edges. It excludes
+bookmarks, clocks and viewport geometry. Seed 29 samples 128 sequences
+of 32 edits with a pinned final packet and byte. Boundary tests cover
+linked time, invalid samples, stale device commands and tab cleanup.
+Native scenes cover Enter after Tab traversal, pinning, rearrangement,
+tab restoration and reopening at 480 × 640. Headless fixtures compare
+1120 × 760 columns and the compact tab fallback. Live Windows focus and
+DPI are outside these checks. The fixture IDs, Blood runtime, verification
+package and UI host remain trusted. Samples are not a proof.
+
 ### Device groups (#28)
 
 Saved project membership is immutable. Each open fixture ID occurs once

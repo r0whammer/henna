@@ -1,0 +1,68 @@
+namespace henna
+
+@derive(Copy, Eq, Hash) enum Split { Across, Down, Tabs }
+@derive(Copy, Eq, Hash) enum Edit { Place(Split), Swap, Grow, Shrink, Show(u64), Close(u64) }
+@derive(Copy, Eq, Hash) struct Layout {
+    split: Split = .Across, reverse: bool = false, share: u64 = 5,
+    open: [bool; 2] = [true, true], focus: u64 = 0
+}
+@derive(Copy, Eq) enum DockAction { Toggle, Arrange(Edit), Pin(u64), Link(u64), Time(u64, u64) }
+@derive(Copy, Eq) struct Tool {
+    pinned: bool = false, subject: Bookmark = Bookmark {}, linked: bool = false, time: u64 = 30
+}
+@derive(Copy, Eq) struct Dock {
+    enabled: bool = false, layout: Layout = Layout {}, tools: [Tool; 2] = [Tool {}, Tool {}], cursor: u64 = 30
+}
+
+// Tool identity never depends on the position of a split.
+fn edit_layout(mut l: Layout, edit: Edit) {
+    match edit {
+        .Place(split) => l.split = split
+        .Swap => l.reverse = !l.reverse
+        .Grow => { if l.share < 6 { l.share += 1 } }
+        .Shrink => { if l.share > 4 { l.share -= 1 } }
+        .Show(i) => {
+            if i < 2 { l.open[i] = true; l.focus = i }
+        }
+        .Close(i) => {
+            if i < 2 {
+                l.open[i] = false
+                l.focus = if l.open[1 - i] { 1 - i } else { 0 }
+            }
+        }
+    }
+}
+
+fn dock_action(mut d: Desk, id: u64, a: DockAction) {
+    if id >= device_count() || focused(d.book) != id || d.current.replay.active { return }
+    let dock = d.docks[id]
+    if !dock.enabled && a != .Toggle { return }
+    match a {
+        .Toggle => dock.enabled = !dock.enabled
+        .Arrange(edit) => edit_layout(mut dock.layout, edit)
+        .Pin(i) => {
+            if i >= 2 || !dock.layout.open[i] { return }
+            dock.tools[i].pinned = !dock.tools[i].pinned
+            dock.tools[i].subject = if dock.tools[i].pinned { bookmark(d.current) } else { Bookmark {} }
+        }
+        .Link(i) => {
+            if i >= 2 || !dock.layout.open[i] { return }
+            dock.tools[i].linked = !dock.tools[i].linked
+            dock.tools[i].time = dock.cursor
+        }
+        .Time(i, time) => {
+            if i >= 2 || !dock.layout.open[i] || time > 30 { return }
+            if dock.tools[i].linked { dock.cursor = time }
+            else { dock.tools[i].time = time }
+        }
+    }
+    d.docks[id] = dock
+}
+
+fn pane_time(dock: Dock, i: u64) -> u64 requires i < 2 ensures { t => t <= 30 } {
+    if dock.tools[i].linked { dock.cursor } else { dock.tools[i].time }
+}
+
+fn subject(s: State, tool: Tool) -> State {
+    if tool.pinned { restore(s.selected, tool.subject) } else { s }
+}

@@ -24,7 +24,23 @@ checks the device, app and flow slots, flow ID, packet slot, sample ID and
 offset in parent order. App slots are stable within this immutable fixture.
 Replay owns a single timer sequence across tabs. The two group cards share
 one full editor, with independent page, range and selection per device.
-Dock layout belongs to #29. Tabs last for this process only.
+Tabs last for this process only.
+
+## Device panes
+
+Each open fixture owns one Dock. Traffic and Capture have fixed identities
+independent of order, open flags and split ratio. The split can use columns,
+rows or tabs. Below 856 points of content width, columns display as tabs
+without changing the requested split. The smaller side gets at least 40%.
+Pane bodies scroll independently. Closing a pane keeps its settings for
+reopening. Closing the device tab clears the dock.
+
+Unpinned tools follow the device investigation. A pin stores a validated
+bookmark and uses the same parent checks as tab restoration. Its read-only
+reference is independent of the time cursor. Linking joins the device's
+shared half-minute LAN history sample and unlinking freezes that sample.
+Only LAN download history varies with this cursor. The simulated flow and
+packet records are a snapshot. Harbor event review remains in #33.
 
 ## Camera replay
 
