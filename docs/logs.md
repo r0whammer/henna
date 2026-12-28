@@ -27,8 +27,14 @@ Tests in [logs_test.blood](../tests/logs_test.blood) check the camera trace,
 gaps, missing bindings, cross-source identity, empty results, filtering and
 restoration. Seed 3251 samples 256 combinations of three devices, report
 and bucket minutes 17 through 32, eight service slots, warning and text
-filters and nearby anchors. A direct category scan compares results and
-warning counts. These samples are not a proof. Two peer messages at
-14:22:00 verify stable ID order and counting. The native scene exercises production views
-and event routing in a focused test shell. OS input and scroll retention
-across tool replacement require separate checks.
+filters and nearby anchors. Direct scans compare results, both histogram
+categories, historical warnings and running, stopped and unknown totals.
+The totals oracle shares the service state lookup. These samples are not
+a proof. Two peer messages at 14:22:00 verify stable ID order and counting.
+The focused native scene drives the chart and rows by pointer and keyboard.
+[Navigation tests](../tests/log_navigation_test.blood) use the full compact
+shell at 480 × 640. They check positive wheel targets and exact offsets on
+return from review in all three views, a detour through Nearby and a
+binding round trip. Each device and view has a separate scroll key; Nearby
+also includes its anchor. Scene focus and target offsets do not establish
+live OS event delivery or animated positions during a scroll.

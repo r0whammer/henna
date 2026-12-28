@@ -1,0 +1,79 @@
+namespace henna
+
+test "stream returns from nearby with the same scroll and anchor focus" {
+    let d = harbor_start()
+    investigate(mut d, .Harbor(.Services))
+    investigate(mut d, .Logs(.View(.Stream)))
+    let w = ui.Scene.open<Msg>(512, 480.0, 640.0)
+    let sh = ui.FakeShell {}
+    let desk = ui.key("harbor").child("workspace").child("desk")
+    let logs = desk.child("stream-0")
+    let old = scroll_body(mut w, mut d, logs)
+    let near = logs.index(1).child("near")
+    activate(mut d, mut w, near)
+    assert d.cases[0].logs.nearby == .Some(1)
+    let adjacent = desk.child("nearby-0-1").index(2).child("message")
+    activate(mut d, mut w, adjacent)
+    assert d.cases[0].review.event == 2
+    activate(mut d, mut w, desk.child("split").child("exit"))
+    let _ = w.step_with(d, mut sh, ui.OutlineText {}, draw_desk)
+    assert w.focused() == adjacent && d.cases[0].logs.nearby == .Some(1)
+    activate(mut d, mut w, desk.child("nearby-0-1").child("return"))
+    let _ = w.step_with(d, mut sh, ui.OutlineText {}, draw_desk)
+    assert w.scroll_of(logs) == old
+    assert w.focused() == near
+}
+
+test "roster binding focuses its exact socket and returns to the same service" {
+    let d = harbor_start()
+    investigate(mut d, .Harbor(.Services))
+    investigate(mut d, .Logs(.Service(4)))
+    let w = ui.Scene.open<Msg>(512, 480.0, 640.0)
+    let sh = ui.FakeShell {}
+    let desk = ui.key("harbor").child("workspace").child("desk")
+    let logs = desk.child("roster-0")
+    let old = scroll_body(mut w, mut d, logs)
+    let link = logs.child("detail").child("binding")
+    activate(mut d, mut w, link)
+    let _ = w.step_with(d, mut sh, ui.OutlineText {}, draw_desk)
+    assert d.cases[0].ports.selected == 4 && d.cases[0].from_logs
+    assert w.focused() == desk.child("Ports").child("body-0").child("ports").index(4)
+    activate(mut d, mut w, desk.child("tools").child("back"))
+    let _ = w.step_with(d, mut sh, ui.OutlineText {}, draw_desk)
+    assert d.cases[0].logs.service == 4 && d.cases[0].services
+    assert w.focused() == link && w.scroll_of(logs) == old
+    activate(mut d, mut w, logs.index(6).child("select"))
+    let _ = w.step_with(d, mut sh, ui.OutlineText {}, draw_desk)
+    assert !w.rect_of(link).is_some()
+}
+
+test "logs review restores each view's exact offset and message focus" {
+    for view in [LogView.Changes, .Roster, .Stream] {
+        let d = harbor_start()
+        investigate(mut d, .Harbor(.Services))
+        investigate(mut d, .Logs(.Service(1)))
+        investigate(mut d, .Logs(.Other))
+        investigate(mut d, .Logs(.Expand(0)))
+        investigate(mut d, .Logs(.View(view)))
+        let before = d.cases[0].logs
+        let w = ui.Scene.open<Msg>(512, 480.0, 640.0)
+        let sh = ui.FakeShell {}
+        let desk = ui.key("harbor").child("workspace").child("desk")
+        let logs = desk.child(match view { .Changes => "logs-0", .Roster => "roster-0", .Stream => "stream-0" })
+        let old = scroll_body(mut w, mut d, logs)
+        let group = match view { .Changes => logs.index(1), .Roster => logs.child("entries"), .Stream => logs }
+        let row = group.index(1).child("message")
+        activate(mut d, mut w, row)
+        assert d.cases[0].review.active && d.cases[0].review.event == 1
+        activate(mut d, mut w, desk.child("split").child("exit"))
+        let _ = w.step_with(d, mut sh, ui.OutlineText {}, draw_desk)
+        assert w.focused() == row && d.cases[0].logs == before
+        assert w.scroll_of(logs) == old
+        if view != .Changes {
+            investigate(mut d, .Logs(.View(.Changes)))
+            w.invalidate()
+            let _ = w.step_with(d, mut sh, ui.OutlineText {}, draw_desk)
+            assert w.scroll_of(desk.child("logs-0")) == 0.0
+        }
+    }
+}

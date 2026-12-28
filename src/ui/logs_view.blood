@@ -1,5 +1,18 @@
 namespace henna
 
+// A shorter context list must not clamp the return view's scroll target.
+fn log_view_key(id: u64, l: LogsState) -> str {
+    if l.nearby is .Some(anchor) { return "nearby-$id-$anchor" }
+    match l.view { .Changes => "logs-$id", .Roster => "roster-$id", .Stream => "stream-$id" }
+}
+
+fn log_row_id(desk: ui.Id, id: u64, l: LogsState, event: u64) -> ui.Id {
+    let logs = desk.child(log_view_key(id, l))
+    if l.nearby.is_some() || l.view == .Stream { return logs.index(event) }
+    if l.view == .Roster { return logs.child("entries").index(event) }
+    logs.index(service_message(id, event).service).index(event)
+}
+
 fn log_chip(mut v: ui.View<Msg>, key: str, title: str, active: bool, msg: Msg) {
     let style = v.style(ui.Style { bg: .Some(if active { slate() } else { graphite() }),
         hover_bg: .Some(slate()), pressed_border: .Some(cyan()), border_w: 1.0,
