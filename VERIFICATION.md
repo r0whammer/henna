@@ -79,6 +79,9 @@ Pointer maximize/restore returns focus to the prior pane selector. The UI
 may clamp offsets if content no longer overflows; neither animated pixel
 positions nor live high-DPI focus are covered. Closing review requests focus on the original message.
 The integrated scene checks that focus after a device switch and resize.
+[Log navigation](tests/log_navigation_test.blood) checks exact target offsets
+and focus in Changes, By service and Log stream, including return from
+Nearby and a binding jump. See [scope and limits](docs/logs.md).
 
 The selection model crossed the timing review threshold during integration.
 With verdict reuse disabled, an isolated run took 4.76 s in the changed

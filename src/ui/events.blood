@@ -11,6 +11,8 @@ fn on(mut s: State, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> {
 
 fn on_desk(mut d: Desk, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> {
     if d.harbor || msg is .Harbor(_) {
+        let active = focused(d.fleet)
+        let anchor: Option<u64> = if active < 6 { d.cases[active].logs.nearby } else { .None }
         investigate(mut d, msg)
         let root = ui.key("harbor")
         let desk = root.child("workspace").child("desk")
@@ -20,16 +22,26 @@ fn on_desk(mut d: Desk, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> 
             else { cmds.focus(root.child("bar").child("find")) }
         }
         if slot < 6 {
-            if msg == .Seek(.Close) && d.cases[slot].services {
+            if (msg == .Seek(.Close) || msg == .Logs(.Return)) && d.cases[slot].services {
                 let c = d.cases[slot]
                 let id = d.owners[slot]
-                let logs = desk.child("logs-$id")
-                if c.origin < event_count(id) {
-                    let s = service_message(id, c.origin).service
-                    let group = if c.logs.nearby.is_some() || c.logs.view == .Stream { logs }
-                        else if c.logs.view == .Roster { logs.child("entries") } else { logs.index(s) }
-                    cmds.focus(group.index(c.origin).child("message"))
+                let nearby = msg == .Logs(.Return)
+                let target: Option<u64> = if nearby { anchor } else { .Some(c.origin) }
+                if target is .Some(e) {
+                    if e < event_count(id) && event_minute(id, e) <= c.minute {
+                        cmds.focus(log_row_id(desk, id, c.logs, e).child(if nearby { "near" } else { "message" }))
+                    }
                 }
+            }
+            if msg is .Binding(s) {
+                if d.cases[slot].from_logs && d.cases[slot].ports.selected == s {
+                    let id = d.owners[slot]
+                    cmds.focus(desk.child("Ports").child("body-$id").child("ports").index(s))
+                }
+            }
+            if msg == .Harbor(.Back) && d.cases[slot].services {
+                let logs = desk.child(log_view_key(d.owners[slot], d.cases[slot].logs))
+                cmds.focus(logs.child("detail").child("binding"))
             }
             if msg is .Harbor(.Tab(_)) { cmds.focus(desk.child("tabs").child("tab-$slot")) }
             if msg is .Harbor(.Split(.Hide(_))) || msg is .Harbor(.Split(.Max(_))) {

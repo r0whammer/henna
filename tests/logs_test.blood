@@ -51,8 +51,15 @@ test "generated service filters preserve report cutoff and source through contex
         let rows = log_rows(id, minute, companion_scope(l, selected), l)
         change_logs(mut l, .Nearby(t.pick(16)))
         change_logs(mut l, .Return)
+        let totals = ServiceTotals { warnings: n }
+        for slot in 0..service_count(id) {
+            let state = service_running(id, slot, minute)
+            if state == .None { totals.unknown += 1 }
+            else if state == .Some(true) { totals.running += 1 }
+            else { totals.stopped += 1 }
+        }
         rows == expected && before == l && log_bucket(id, bucket, minute) == c
-            && service_totals(id, minute).warnings == n
+            && service_totals(id, minute) == totals
     }
 }
 

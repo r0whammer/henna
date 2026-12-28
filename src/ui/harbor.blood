@@ -118,7 +118,7 @@ fn harbor_shell(d: Desk, mut v: ui.View<Msg>) {
                     let c = d.cases[slot]
                     device_banner(mut v, id, c, compact)
                     if c.services && !c.review.active {
-                        v.scroll("logs-$id", ui.Box { h: .Fill, gap: 6.0 }) { mut v =>
+                        v.scroll(log_view_key(id, c.logs), ui.Box { h: .Fill, gap: 6.0 }) { mut v =>
                             logs_view(mut v, id, c.logs, c.minute, c.ports.selected, false, compact)
                         }
                     } else {
