@@ -122,6 +122,9 @@ test "dock scene keeps both tools reachable across swaps tabs and compact resize
     activate(mut d, mut w, layout.child("down"))
     activate(mut d, mut w, main.child("rows").child("Traffic").child("heading").child("close"))
     assert !d.docks[4].layout.open[0] && d.docks[4].layout.open[1]
+    let shell = ui.FakeShell {}
+    let _ = w.step_with(d, mut shell, ui.OutlineText {}, draw_desk)
+    assert w.focused() == main.child("tools").index(1)
     activate(mut d, mut w, main.child("tools").index(0))
     activate(mut d, mut w, layout.child("tabs"))
     activate(mut d, mut w, main.child("tools").index(1))
