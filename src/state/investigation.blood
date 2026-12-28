@@ -1,7 +1,7 @@
 namespace henna
 
 @derive(Copy, Eq) enum HarborAction {
-    Enter, Studio, Reset, Tab(TabAction), Find, Query(LogText), More(bool), Services, Ports, Back, Split(SplitAction)
+    Enter, Studio, Reset, Tab(TabAction), Find, Query(LogText), More(bool), Services, Ports, Back, Split(SplitAction), Rail(RailAction)
 }
 @derive(Copy, Eq) enum SplitAction { Swap, Rotate, Height(bool), Width(bool), Show(u64), Hide(u64), Max(u64) }
 
@@ -68,6 +68,7 @@ fn new_case(id: u64) -> DeviceCase {
 fn harbor_start() -> Desk {
     let d = Desk { harbor: true }
     arrange(mut d.fleet, .Open(0))
+    remember_device(mut d, 0)
     for id in 0..6u64 { d.cases[id] = new_case(id) }
     d
 }
@@ -95,12 +96,15 @@ fn investigate(mut d: Desk, msg: Msg) {
         return
     }
     if !d.harbor { return }
+    if msg is .Harbor(.Rail(a)) { rail_action(mut d, a); return }
     let current = focused(d.fleet)
     if msg == .Harbor(.Reset) {
         let fresh = harbor_start()
         d.cases = fresh.cases
         d.fleet = fresh.fleet
         d.owners = fresh.owners
+        remember_device(mut d, 0)
+        d.rail_open = false
         d.skip = 0
         d.full = false
         d.finding = false
@@ -111,6 +115,7 @@ fn investigate(mut d: Desk, msg: Msg) {
     if msg == .Harbor(.Studio) { d.harbor = false; return }
     if msg == .Harbor(.Find) {
         d.finding = !d.finding
+        if d.finding { d.find_origin = .Compact }
         d.query = LogText {}
         d.skip = 0
         d.full = false
@@ -121,7 +126,7 @@ fn investigate(mut d: Desk, msg: Msg) {
         if d.finding && d.query != q {
             d.query = q
             d.skip = 0
-            d.matches = harbor_hits(log_term(q), 0)
+            d.matches = profile_hits(d.profiles, log_term(q), 0)
         }
         return
     }
@@ -129,7 +134,7 @@ fn investigate(mut d: Desk, msg: Msg) {
         if d.finding {
             if forward && d.matches.len() > 12 { d.skip += 12 }
             if !forward && d.skip >= 12 { d.skip -= 12 }
-            d.matches = harbor_hits(log_term(d.query), d.skip)
+            d.matches = profile_hits(d.profiles, log_term(d.query), d.skip)
         }
         return
     }
@@ -139,6 +144,8 @@ fn investigate(mut d: Desk, msg: Msg) {
             if fleet_slot(d, i) is .Some(slot) {
                 if d.owners[slot] != i { d.cases[slot] = new_case(i); d.owners[slot] = i }
                 arrange(mut d.fleet, .Open(slot))
+                remember_device(mut d, i)
+                d.rail_open = false
             } else { d.full = true; return }
         } else {
             if a == .Close && current < 6 {

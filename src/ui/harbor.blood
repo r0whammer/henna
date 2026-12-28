@@ -7,33 +7,27 @@ fn availability_text(s: Availability) -> str {
 }
 
 fn harbor_list(mut v: ui.View<Msg>, d: Desk, searching: bool) {
-    let rows = Vec.new<u64>()
-    if searching { for id in d.matches { rows.push(id) } }
-    else { for i in 0..6u64 { rows.push(i) } }
-    if searching {
-        v.row("page", ui.Box { gap: 6.0, align: .Center }) { mut v =>
-            label(mut v, "number", "Page ${d.skip / 12 + 1}", muted(), 12.0)
-            if d.skip > 0 { report_button(mut v, "prev", "Previous", .Harbor(.More(false)), false) }
-            if rows.len() > 12 { report_button(mut v, "next", "Next", .Harbor(.More(true)), false) }
-        }
+    if !searching { project_rail(mut v, d); return }
+    let rows = d.matches.clone()
+    v.row("page", ui.Box { gap: 6.0, align: .Center }) { mut v =>
+        label(mut v, "number", "Page ${d.skip / 12 + 1}", muted(), 12.0)
+        if d.skip > 0 { report_button(mut v, "prev", "Previous", .Harbor(.More(false)), false) }
+        if rows.len() > 12 { report_button(mut v, "next", "Next", .Harbor(.More(true)), false) }
     }
     for j in 0..rows.len() {
         if j == 12 { break }
         let id = rows[j]
         let row = harbor_device(id)
-        if !searching && (id == 0 || id == 3) {
-            label(mut v, "group-$id", "${row.project}   /   3", muted(), 13.0)
-        }
         let active = focused(d.fleet) < 6 && id == d.owners[focused(d.fleet)]
         let style = interactive(mut v, active)
         v.col_ix(id, ui.Box { style: style, gap: 3.0 }) { mut v =>
             v.on_click(.Harbor(.Tab(.Open(id))))
-            label(mut v, "name", row.name, if active { cyan() } else { snow() }, 14.0)
+            label(mut v, "name", profile_name(d.profiles, id), if active { cyan() } else { snow() }, 14.0)
             let status = availability_text(row.status)
-            label(mut v, "status", if searching { "${row.site}    ${row.address}    $status" } else { status },
+            label(mut v, "status", "${row.site}    ${row.address}    $status",
                 if row.status == .Offline { crimson() } else { muted() }, 12.0)
-            if !searching && (id == 4 || id == 5) { label(mut v, "site", row.site, muted(), 11.0) }
         }
+        profile_save(mut v, d, id, "save-$id")
     }
     if rows.is_empty() { label(mut v, "none", "No matching devices", muted(), 14.0) }
 }
@@ -47,11 +41,11 @@ fn fleet_tabs(mut v: ui.View<Msg>, d: Desk, compact: bool) {
             for pos in 0..g.count {
                 let i = g.ids[pos]
                 let id = d.owners[i]
-                let name = if compact { "#${i+1}" } else if id == 4 || id == 5 { "Door ${id-3}" } else { harbor_device(id).name }
+                let name = if compact { "#${i+1}" } else { profile_name(d.profiles, id) }
                 report_button(mut v, "tab-$i", name, .Harbor(.Tab(.Open(id))), focused(d.fleet) == i)
             }
         }
-        report_button(mut v, "add", "+", .Harbor(.Find), false)
+        report_button(mut v, "add", "+", .Harbor(.Rail(.Add)), false)
         v.space()
         if focused(d.fleet) < 6 {
             report_button(mut v, "left", "<", .Harbor(.Tab(.Earlier)), false)
@@ -62,15 +56,16 @@ fn fleet_tabs(mut v: ui.View<Msg>, d: Desk, compact: bool) {
     }
 }
 
-fn device_banner(mut v: ui.View<Msg>, id: u64, c: DeviceCase, compact: bool) {
+fn device_banner(mut v: ui.View<Msg>, d: Desk, id: u64, c: DeviceCase, compact: bool) {
     let row = harbor_device(id)
     let attachment = match row.attachment {
         .None => "Switch unknown"
         .Some(a) => "SW-${a.switch_id}   /   Port ${a.interface_id}"
     }
     v.row("identity", ui.Box { gap: 10.0, align: .Center }) { mut v =>
-        label(mut v, "name", row.name, snow(), 19.0)
-        label(mut v, "role", row.role, muted(), 13.0)
+        label(mut v, "name", profile_name(d.profiles, id), snow(), 19.0)
+        profile_save(mut v, d, id, "save")
+        if !compact { label(mut v, "role", row.role, muted(), 13.0) }
         label(mut v, "status", availability_text(row.status), if id == 0 { crimson() } else { muted() }, 13.0)
         if !compact { v.space(); label(mut v, "meta", "${row.address}    /    ${row.site}    /    $attachment", muted(), 13.0) }
     }
@@ -96,7 +91,8 @@ fn harbor_shell(d: Desk, mut v: ui.View<Msg>) {
     v.col("harbor", ui.Box { style: root, h: .Fill, gap: 6.0 }) { mut v =>
         v.row("bar", ui.Box { align: .Center, gap: 8.0 }) { mut v =>
             label(mut v, "logo", "Henna", crimson(), 21.0)
-            if !compact { label(mut v, "project", "Projects   /   2 groups", muted(), 13.0) }
+            if !compact { label(mut v, "project", "Projects   /   ${project_name(d.profiles, d.profiles.settings.target)}", muted(), 13.0) }
+            else { report_button(mut v, "projects", "Projects", .Harbor(.Rail(.Compact)), d.rail_open) }
             v.space()
             report_button(mut v, "reset", "Reset demo", .Harbor(.Reset), false)
             report_button(mut v, "find", if d.finding { "Dismiss" } else { "Find devices" }, .Harbor(.Find), d.finding)
@@ -110,13 +106,13 @@ fn harbor_shell(d: Desk, mut v: ui.View<Msg>) {
             }
             v.col("desk", ui.Box { gap: 6.0, h: .Fill, w: .Fixed(w) }) { mut v =>
                 fleet_tabs(mut v, d, compact)
-                if d.finding || slot == 6 {
+                if d.finding || slot == 6 || (compact && d.rail_open) {
                     if d.finding { v.field("query", "Name, address, site or project", log_term(d.query), ui.FieldSpec {}, find_input) }
                     v.scroll("results", ui.Box { h: .Fill, gap: 4.0 }) { mut v => harbor_list(mut v, d, d.finding) }
                 } else {
                     let id = d.owners[slot]
                     let c = d.cases[slot]
-                    device_banner(mut v, id, c, compact)
+                    device_banner(mut v, d, id, c, compact)
                     if c.services && !c.review.active {
                         v.scroll("logs-$id", ui.Box { h: .Fill, gap: 6.0 }) { mut v =>
                             logs_view(mut v, id, c.logs, c.minute, c.ports.selected, false, compact)

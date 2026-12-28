@@ -1,0 +1,68 @@
+namespace henna
+
+@derive(Copy, Eq) enum RailAction {
+    Select(u64), Fold(u64), Save(u64), Remove { project: u64, id: u64 },
+    Page { group: u64, offset: u64 }, All, Locate, Compact, Add
+}
+
+fn project_name(p: Profiles, g: u64) -> str {
+    if g == 0 { p.settings.pier.clone() } else { p.settings.site.clone() }
+}
+
+fn profile_name(p: Profiles, id: u64) -> str requires id < 5120 {
+    let r = profile_row(p, harbor_key(id))
+    if r.name == "" { harbor_device(id).name } else { r.name.clone() }
+}
+
+fn in_project(r: ProfileRow, g: u64) -> bool {
+    (g == 0 && r.pier) || (g == 1 && r.site)
+}
+
+fn project_saved(p: Profiles, g: u64, id: u64) -> bool {
+    id < 5120 && in_project(profile_row(p, harbor_key(id)), g)
+}
+
+fn remember_device(mut d: Desk, id: u64) requires id < 5120 {
+    let next = Vec.new<u64>()
+    next.push(id)
+    for old in d.recent { if old != id { next.push(old) } }
+    d.recent = move next
+    d.rail_page[2] = 0
+}
+
+fn rail_action(mut d: Desk, a: RailAction) {
+    match a {
+        .Select(g) => { if g < 2 { d.profiles.settings.target = g } }
+        .Fold(g) => {
+            if g == 0 { d.profiles.settings.fold_pier = !d.profiles.settings.fold_pier }
+            if g == 1 { d.profiles.settings.fold_site = !d.profiles.settings.fold_site }
+        }
+        .Save(id) => {
+            if id >= 5120 { return }
+            let r = profile_row(d.profiles, harbor_key(id))
+            if d.profiles.settings.target == 0 { r.pier = true } else { r.site = true }
+            let _ = put_profile(mut d.profiles, r)
+        }
+        .Remove { project, id } => {
+            if !project_saved(d.profiles, project, id) { return }
+            let r = profile_row(d.profiles, harbor_key(id))
+            if project == 0 { r.pier = false } else { r.site = false }
+            let _ = put_profile(mut d.profiles, r)
+            d.rail_page[project] = 0
+        }
+        .Page { group, offset } => { if group < 3 && offset < 5120 { d.rail_page[group] = offset } }
+        .Compact => { d.rail_open = !d.rail_open }
+        .All | .Locate | .Add => {
+            let slot = focused(d.fleet)
+            if a == .Locate && slot == 6 { return }
+            d.finding = true
+            d.find_origin = a
+            d.query = LogText {}
+            d.skip = 0
+            d.full = false
+            d.matches = Vec.new<u64>()
+            if a == .Locate { d.matches.push(d.owners[slot]) }
+            else { d.matches = harbor_hits("", 0) }
+        }
+    }
+}

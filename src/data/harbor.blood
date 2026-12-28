@@ -43,13 +43,25 @@ fn harbor_device(id: u64) -> HarborDevice requires id < 5120 {
 
 // One extra match tells the picker whether a subsequent page exists.
 fn harbor_hits(query: str, skip: u64) -> Vec<u64> ensures { rows => rows.len() <= 13 } {
+    profile_hits(default_profiles(), query, skip)
+}
+
+fn profile_hits(p: Profiles, query: str, skip: u64) -> Vec<u64> ensures { rows => rows.len() <= 13 } {
+    let extra = Set.new<DeviceKey>()
+    if query != "" {
+        for r in p.rows {
+            let hit = r.name.contains(query) || (r.pier && p.settings.pier.contains(query)) || (r.site && p.settings.site.contains(query))
+            for tag in r.tags { if tag.contains(query) { hit = true } }
+            if hit { let _ = extra.insert(r.key) }
+        }
+    }
     let rows = Vec.new<u64>()
     let seen = 0u64
     for i in 0..5120u64 {
         if query != "" {
             let row = harbor_device(i)
             if !row.name.contains(query) && !row.address.contains(query) &&
-                !row.site.contains(query) && !row.project.contains(query) { continue }
+                !row.site.contains(query) && !extra.contains(row.key) { continue }
         }
         if seen >= skip { rows.push(i) }
         if rows.len() == 13 { break }

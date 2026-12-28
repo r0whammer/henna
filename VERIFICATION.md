@@ -59,6 +59,23 @@ JSON (derived defaults would erase membership), tab independence, source 0–3 �
 local ID 0–2 and 128 seed-16 sampled round trips. Not exhaustive over files or
 OS failures. The installed proof limits above apply.
 
+### Harbor project rail (#46, data and presentation)
+
+Only explicit Save and Remove change one project bit for one stable key.
+Both buttons read the same target, independent of fold state. Open and focus
+move a device to the front of session history, never to another project.
+Eight rows per rail section per page bound scene growth. Locate uses the
+active slot owner, not a display name. Offline and unreported fixture devices
+remain inspectable; out-of-inventory IDs are invalid, not live devices.
+
+`tests/rail_test.blood` compares 128 seed-46 traces of 48 open/focus, close,
+save, remove and switch actions to a two-by-six membership table. Native
+scenes exercise header and finder saves, reload via codec, remove, collapse,
+duplicate names, history, Locate, empty projects, alias/tag/project queries,
+and focus return to All devices and + at 1120 and 480 points. Query strings
+are injected; live typing, scroll restoration and DPI remain unverified.
+Sampling does not exhaust trace order, pagination or all 5,120 devices.
+
 ### Harbor workspace (#7, #31–33, #44–45, #48–51)
 
 The default scene now opens the Harbor camera. Studio LAN remains a

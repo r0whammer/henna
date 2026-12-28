@@ -15,8 +15,13 @@ fn on_desk(mut d: Desk, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> 
         let root = ui.key("harbor")
         let desk = root.child("workspace").child("desk")
         let slot = focused(d.fleet)
-        if msg == .Harbor(.Find) {
+        if msg == .Harbor(.Find) || msg == .Harbor(.Rail(.All)) || msg == .Harbor(.Rail(.Locate)) || msg == .Harbor(.Rail(.Add)) {
             if d.finding { cmds.focus(desk.child("query")) }
+            else if d.find_origin == .Add { cmds.focus(desk.child("tabs").child("add")) }
+            else if d.find_origin == .All || d.find_origin == .Locate {
+                let rail = if d.rail_open { desk.child("results") } else { root.child("workspace").child("rail") }
+                cmds.focus(rail.child(if d.find_origin == .All { "all" } else { "locate" }))
+            }
             else { cmds.focus(root.child("bar").child("find")) }
         }
         if slot < 6 {

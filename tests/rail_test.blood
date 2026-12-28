@@ -1,0 +1,91 @@
+namespace henna
+
+test "rail generated project sets versus open focus save remove and switch" {
+    verify.property(seed: 46, trials: 128) { mut t =>
+        let d = harbor_start()
+        let sets = [[true,true,true,false,false,false],[false,false,false,true,true,true]]
+        let target = 0u64
+        for step in 0..48u64 {
+            let id = t.pick(6)
+            let group = t.pick(2)
+            match t.pick(6) {
+                0 => { target = group; investigate(mut d, .Harbor(.Rail(.Select(group)))) }
+                1 => { sets[target][id] = true; investigate(mut d, .Harbor(.Rail(.Save(id)))) }
+                2 => { sets[group][id] = false; investigate(mut d, .Harbor(.Rail(.Remove { project: group, id }))) }
+                3 => investigate(mut d, .Harbor(.Tab(.Close)))
+                _ => investigate(mut d, .Harbor(.Tab(.Open(id))))
+            }
+            if d.profiles.settings.target != target { return false }
+            for g in 0..2u64 {
+                for i in 0..6u64 { if project_saved(d.profiles, g, i) != sets[g][i] { return false } }
+            }
+        }
+        true
+    }
+}
+
+test "rail native both saves reload locate duplicate names and restore focus" {
+    let d = harbor_start()
+    let w = ui.Scene.open<Msg>(512, 1120.0, 760.0)
+    let root = ui.key("harbor")
+    let area = root.child("workspace")
+    let desk = area.child("desk")
+    let rail = area.child("rail")
+    activate(mut d, mut w, rail.child("select-1"))
+    activate(mut d, mut w, desk.child("identity").child("save"))
+    assert project_saved(d.profiles, 1, 0)
+    activate(mut d, mut w, rail.child("all"))
+    activate(mut d, mut w, desk.child("results").child("save-2"))
+    assert project_saved(d.profiles, 1, 2) && d.finding
+    let before = d.cases[0]
+    activate(mut d, mut w, root.child("bar").child("find"))
+    let sh = ui.FakeShell {}
+    let _ = w.step_with(d, mut sh, ui.OutlineText {}, draw_desk)
+    assert w.focused() == rail.child("all") && d.cases[0] == before
+    d.profiles = decode_profiles(encode_profiles(d.profiles))
+    activate(mut d, mut w, rail.child("fold-0"))
+    assert d.profiles.settings.fold_pier
+    activate(mut d, mut w, rail.child("remove-1-0"))
+    assert focused(d.fleet) == 0 && project_saved(d.profiles, 0, 0) && !project_saved(d.profiles, 1, 0)
+    for id in [4u64,5,4] { investigate(mut d, .Harbor(.Tab(.Open(id)))) }
+    assert d.recent.len() == 3
+    activate(mut d, mut w, rail.child("fold-1"))
+    activate(mut d, mut w, rail.child("recent-5"))
+    activate(mut d, mut w, rail.child("locate"))
+    assert d.matches.len() == 1 && d.matches[0] == 5
+    assert d.owners[focused(d.fleet)] == 5
+}
+
+test "rail compact empty projects no report and profile search after reload" {
+    let d = harbor_start()
+    d.profiles = Profiles {}
+    d.profiles.settings.pier = "New project"
+    let r = ProfileRow { key: harbor_key(5119), name: "North gate" }
+    r.tags.push("tracking")
+    assert put_profile(mut d.profiles, r)
+    let w = ui.Scene.open<Msg>(512, 480.0, 640.0)
+    let root = ui.key("harbor")
+    let desk = root.child("workspace").child("desk")
+    let rail = desk.child("results")
+    activate(mut d, mut w, root.child("bar").child("projects"))
+    activate(mut d, mut w, rail.child("all"))
+    investigate(mut d, .Harbor(.Query(log_text("North gate"))))
+    assert d.matches.len() == 1 && d.matches[0] == 5119
+    // Injected queries bypass the scene's input invalidation.
+    w.invalidate()
+    activate(mut d, mut w, rail.child("save-5119"))
+    assert project_saved(d.profiles, 0, 5119)
+    activate(mut d, mut w, rail.index(5119))
+    assert !d.rail_open && d.owners[focused(d.fleet)] == 5119
+    d.profiles = decode_profiles(encode_profiles(d.profiles))
+    w.invalidate()
+    activate(mut d, mut w, desk.child("tabs").child("add"))
+    for query in ["tracking", "New project"] {
+        investigate(mut d, .Harbor(.Query(log_text(query))))
+        assert d.matches.len() == 1 && d.matches[0] == 5119
+    }
+    activate(mut d, mut w, root.child("bar").child("find"))
+    let sh = ui.FakeShell {}
+    let _ = w.step_with(d, mut sh, ui.OutlineText {}, draw_desk)
+    assert w.focused() == desk.child("tabs").child("add")
+}
