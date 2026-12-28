@@ -40,11 +40,30 @@ Shared model results alone cannot establish rendering or event delivery.
 
 ## Risk and current evidence
 
+### Harbor local profiles (#16, tier 3)
+
+Read `%LOCALAPPDATA%/Henna/profiles-v1.jsonl` on launch and atomically replace
+only changed profiles on normal exit. Exit 3 means storage unavailable or read
+error; 4 means write failed. No tabs, queries, telemetry or pane state are saved.
+Assume a single writer, a private user directory, sufficient memory for the file,
+and trusted Blood JSON, UTF-8 and Windows atomic replacement. No encryption,
+power-loss durability, crash recovery or protection against resource exhaustion.
+
+Accept only canonical Blood JSON lines up to 16 KiB, with source-qualified
+inventory keys, two stable project slots, nonblank labels up to 96 bytes without
+ASCII controls (empty alias inherits inventory), and at most 16 tags. Last valid
+row per key wins. Invalid UTF-8 lines and partial records cannot displace a valid
+row. Missing or wholly invalid files seed the demo; a settings-only file is empty.
+`tests/profiles_test.blood` checks native temporary file replacement, incomplete
+JSON (derived defaults would erase membership), tab independence, source 0–3 ×
+local ID 0–2 and 128 seed-16 sampled round trips. Not exhaustive over files or
+OS failures. The installed proof limits above apply.
+
 ### Harbor workspace (#7, #31–33, #44–45, #48–51)
 
 The default scene now opens the Harbor camera. Studio LAN remains a
-separate simulation. The inventory is trusted in-memory data. No profile
-store, import or live source is attached to this session. Reset replaces
+separate simulation. The inventory is trusted in-memory data. No import
+or live source is attached to this session. Reset replaces
 only Harbor's working set. See [ports and report time](docs/ports.md),
 [services and logs](docs/logs.md) and [linked review and rates](docs/review.md)
 for the component contracts, generated cases and trusted boundaries.
@@ -95,7 +114,7 @@ inventory scan during redraw.
 Treat future configuration, serialization, filtering, search, history and
 transformations as tier 2. Require tier 3 specifications for further untrusted parsing,
 buffer and resource lifetimes, concurrency, authorization, enrollment, integrity,
-retention and privacy. Live sources and persistent storage remain unverified.
+retention and privacy. Live sources remain unverified.
 
 ### Offline capture framing (#14)
 
