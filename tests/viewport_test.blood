@@ -1,0 +1,56 @@
+namespace henna
+
+fn scroll_body(mut w: ui.Scene<Msg>, mut d: Desk, body: ui.Id) -> f32 {
+    let sh = ui.FakeShell {}
+    let _ = w.step_with(d, mut sh, ui.OutlineText {}, draw_desk)
+    let .Some(r) = w.rect_of(body) else { assert false; return 0.0 }
+    w.input_with(mut d, .Wheel { x: r.x + 20.0, y: r.y + 15.0, dy: 48.0 }, draw_desk, on_desk)
+    let _ = w.step_with(d, mut sh, ui.OutlineText {}, draw_desk)
+    assert w.scroll_of(body) > 0.0
+    w.scroll_of(body)
+}
+
+test "review Ports scroll follows the tool between lower and top slots" {
+    let d = harbor_start()
+    investigate(mut d, .Review(6))
+    investigate(mut d, .Harbor(.Split(.Height(true))))
+    let w = ui.Scene.open<Msg>(512, 1120.0, 640.0)
+    let desk = ui.key("harbor").child("workspace").child("desk")
+    let body = desk.child("review").index(1).child("Ports").child("body-0")
+    let old = scroll_body(mut w, mut d, body)
+    activate(mut d, mut w, desk.child("split").child("rotate"))
+    let sh = ui.FakeShell {}
+    let _ = w.step_with(d, mut sh, ui.OutlineText {}, draw_desk)
+    assert w.rect_of(body).is_some()
+    assert w.scroll_of(body) == old
+    let .Some(top) = w.rect_of(body) else { assert false; return }
+    let .Some(left) = w.rect_of(desk.child("review").index(2).child("Traffic")) else { assert false; return }
+    let .Some(right) = w.rect_of(desk.child("review").index(0).child("Event")) else { assert false; return }
+    assert top.y + top.h <= left.y && left.y == right.y && left.x + left.w <= right.x
+    activate(mut d, mut w, desk.child("split").child("Event"))
+    w.input_with(mut d, .Resize { width: 480.0, height: 640.0 }, draw_desk, on_desk)
+    let _ = w.step_with(d, mut sh, ui.OutlineText {}, draw_desk)
+    assert !w.rect_of(body).is_some()
+    w.input_with(mut d, .Resize { width: 1120.0, height: 640.0 }, draw_desk, on_desk)
+    let _ = w.step_with(d, mut sh, ui.OutlineText {}, draw_desk)
+    assert w.scroll_of(body) == old
+}
+
+test "pointer restore returns keyboard focus to prior pane" {
+    let d = harbor_start()
+    let w = ui.Scene.open<Msg>(512, 1120.0, 760.0)
+    let sh = ui.FakeShell {}
+    let desk = ui.key("harbor").child("workspace").child("desk")
+    let max = desk.child("Companion").child("tools").child("max")
+    let original = d.cases[0].pair
+    for expected in [true, false] {
+        let _ = w.step_with(d, mut sh, ui.OutlineText {}, draw_desk)
+        let .Some(r) = w.rect_of(max) else { assert false; return }
+        w.input_with(mut d, .Down { x: r.x + 5.0, y: r.y + 5.0 }, draw_desk, on_desk)
+        w.input_with(mut d, .Up { x: r.x + 5.0, y: r.y + 5.0 }, draw_desk, on_desk)
+        assert d.cases[0].pair.restore_focus.is_some() == expected
+    }
+    let _ = w.step_with(d, mut sh, ui.OutlineText {}, draw_desk)
+    assert d.cases[0].pair == original
+    assert w.focused() == desk.child("split").child("Ports")
+}

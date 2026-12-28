@@ -32,7 +32,7 @@ fn on_desk(mut d: Desk, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> 
                 }
             }
             if msg is .Harbor(.Tab(_)) { cmds.focus(desk.child("tabs").child("tab-$slot")) }
-            if msg is .Harbor(.Split(.Hide(_))) {
+            if msg is .Harbor(.Split(.Hide(_))) || msg is .Harbor(.Split(.Max(_))) {
                 let c = d.cases[slot]
                 let l = if c.review.active { c.triple } else { c.pair }
                 cmds.focus(desk.child("split").child(pane_title(c.review.active, l.focus)))

@@ -14,7 +14,7 @@ fn stack_pane(mut v: ui.View<Msg>, id: u64, c: DeviceCase, l: StackLayout, i: u6
         v.row("tools", ui.Box { align: .Center, gap: 4.0 }) { mut v =>
             label(mut v, "title", title, cyan(), 13.0)
             v.space()
-            report_button(mut v, "max", if l.maximized { "Restore" } else { "Maximize" }, .Harbor(.Split(.Max(i))), false)
+            report_button(mut v, "max", if l.restore_focus.is_some() { "Restore" } else { "Maximize" }, .Harbor(.Split(.Max(i))), false)
             if l.open[0] && l.open[1] || r.active && l.open[2] && (l.open[0] || l.open[1]) {
                 report_button(mut v, "hide", "Hide", .Harbor(.Split(.Hide(i))), false)
             }
@@ -37,7 +37,7 @@ fn stack_view(mut v: ui.View<Msg>, id: u64, c: DeviceCase, w: f32, h: f32) {
     let review = c.review.active
     let l = if review { c.triple } else { c.pair }
     let count = if review { 3u64 } else { 2u64 }
-    let single = l.maximized || w < 780.0 || h < 330.0
+    let single = l.restore_focus.is_some() || w < 780.0 || h < 330.0
     let visible = Vec.new<u64>()
     for j in 0..count {
         let i = l.order[j]
@@ -62,15 +62,31 @@ fn stack_view(mut v: ui.View<Msg>, id: u64, c: DeviceCase, w: f32, h: f32) {
             }
         }
     }
-    if single || visible.len() == 1 { stack_pane(mut v, id, c, l, l.focus, w, h); return }
     let top = (h - 6.0) * l.height.to_f32() / 10.0
     let bottom = h - 6.0 - top
-    stack_pane(mut v, id, c, l, visible[0], w, top)
-    if visible.len() == 2 { stack_pane(mut v, id, c, l, visible[1], w, bottom); return }
+    if !review {
+        if single || visible.len() == 1 { stack_pane(mut v, id, c, l, l.focus, w, h); return }
+        stack_pane(mut v, id, c, l, visible[0], w, top)
+        stack_pane(mut v, id, c, l, visible[1], w, bottom)
+        return
+    }
+    // Scroll state belongs to the full UI path. Move the tool's frame, not
+    // its parent, including when the lower split folds into one compact tab.
     let proposed = (w - 6.0) * l.width.to_f32() / 10.0
     let left: f32 = if proposed < 365.0 { 365.0 } else if proposed > w - 371.0 { w - 371.0 } else { proposed }
-    v.row("lower", ui.Box { gap: 6.0 }) { mut v =>
-        stack_pane(mut v, id, c, l, visible[1], left, bottom)
-        stack_pane(mut v, id, c, l, visible[2], w - 6.0 - left, bottom)
+    v.stack("review", ui.Box { w: .Fixed(w), h: .Fixed(h) }) { mut v =>
+        for pos in 0..visible.len() {
+            let i = visible[pos]
+            if single && i != l.focus { continue }
+            let full = single || visible.len() == 1
+            let side = !full && pos > 0 && visible.len() == 3
+            let x: f32 = if side && pos == 2 { left + 6.0 } else { 0.0 }
+            let y: f32 = if !full && pos > 0 { top + 6.0 } else { 0.0 }
+            let width = if side && pos == 1 { left } else { w - x }
+            let height = if full { h } else if pos == 0 { top } else { bottom }
+            v.col_ix(i, ui.Box { pad: ui.Insets { left: x, top: y } }) { mut v =>
+                stack_pane(mut v, id, c, l, i, width, height)
+            }
+        }
     }
 }
