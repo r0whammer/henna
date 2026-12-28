@@ -12,6 +12,7 @@ namespace henna
     state: State = State {}, flow_id: u64 = 0, sample_id: u64 = 0
 }
 struct Desk {
+    rail_open: bool = false,
     owners: [u64; 6] = [0,1,2,3,4,5], skip: u64 = 0, full: bool = false,
     matches: Vec<u64> = Vec.new<u64>(),
     harbor: bool = false, fleet: Book = Book {}, finding: bool = false, query: LogText = LogText {},

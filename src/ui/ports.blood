@@ -21,7 +21,6 @@ fn report_controls(mut v: ui.View<Msg>, id: u64, minute: u64, compact: bool) {
             if !harbor_report(id, minute) { label(mut v, "gap", "No report", crimson(), 12.0) }
             v.space()
             if last_report_minute(id) is .Some(latest) {
-                label(mut v, "last", "Last ${port_time(latest)}", muted(), 12.0)
                 report_button(mut v, "latest", "Latest", .Report(latest), false)
             }
         }

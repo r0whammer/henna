@@ -38,6 +38,12 @@ fn harbor_list(mut v: ui.View<Msg>, d: Desk, searching: bool) {
     if rows.is_empty() { label(mut v, "none", "No matching devices", muted(), 14.0) }
 }
 
+fn shell_tab_name(id: u64, slot: u64, compact: bool, selected: bool) -> str {
+    if compact { return if selected { "*${slot+1}" } else { "#${slot+1}" } }
+    let title = if id == 4 || id == 5 { "Door ${id-3}" } else { harbor_device(id).name }
+    if selected { "* $title" } else { title }
+}
+
 fn fleet_tabs(mut v: ui.View<Msg>, d: Desk, compact: bool) {
     v.row("tabs", ui.Box { gap: 3.0, align: .Center }) { mut v =>
         for side in 0..2u64 {
@@ -47,15 +53,15 @@ fn fleet_tabs(mut v: ui.View<Msg>, d: Desk, compact: bool) {
             for pos in 0..g.count {
                 let i = g.ids[pos]
                 let id = d.owners[i]
-                let name = if compact { "#${i+1}" } else if id == 4 || id == 5 { "Door ${id-3}" } else { harbor_device(id).name }
-                report_button(mut v, "tab-$i", name, .Harbor(.Tab(.Open(id))), focused(d.fleet) == i)
+                let active = focused(d.fleet) == i
+                report_button(mut v, "tab-$i", shell_tab_name(id, i, compact, active), .Harbor(.Tab(.Open(id))), active)
             }
         }
-        report_button(mut v, "add", "+", .Harbor(.Find), false)
+        report_button(mut v, "add", if compact { "New" } else { "+ New tab" }, .Harbor(.Find), false)
         v.space()
         if focused(d.fleet) < 6 {
-            report_button(mut v, "left", "<", .Harbor(.Tab(.Earlier)), false)
-            report_button(mut v, "right", ">", .Harbor(.Tab(.Later)), false)
+            report_button(mut v, "left", if compact { "<" } else { "Earlier" }, .Harbor(.Tab(.Earlier)), false)
+            report_button(mut v, "right", if compact { ">" } else { "Later" }, .Harbor(.Tab(.Later)), false)
             report_button(mut v, "move", if d.fleet.active == 0 { "Move to B" } else { "Move to A" }, .Harbor(.Tab(.Move)), false)
             report_button(mut v, "close", "Close", .Harbor(.Tab(.Close)), false)
         }
@@ -71,8 +77,11 @@ fn device_banner(mut v: ui.View<Msg>, id: u64, c: DeviceCase, compact: bool) {
     v.row("identity", ui.Box { gap: 10.0, align: .Center }) { mut v =>
         label(mut v, "name", row.name, snow(), 19.0)
         label(mut v, "role", row.role, muted(), 13.0)
-        label(mut v, "status", availability_text(row.status), if id == 0 { crimson() } else { muted() }, 13.0)
-        if !compact { v.space(); label(mut v, "meta", "${row.address}    /    ${row.site}    /    $attachment", muted(), 13.0) }
+        label(mut v, "status", availability_text(row.status), if row.status == .Offline { crimson() } else { muted() }, 13.0)
+        v.space()
+        let last = match last_report_minute(id) { .Some(m) => "Last report ${port_time(m)}", .None => "Last report unknown" }
+        label(mut v, "last-report", last, muted(), 12.0)
+        if !compact { label(mut v, "meta", "${row.address}    /    ${row.site}    /    $attachment", muted(), 13.0) }
     }
     if compact { label(mut v, "meta", "${row.address}    /    ${row.site}    /    $attachment", muted(), 12.0) }
     if !c.review.active {
@@ -96,7 +105,12 @@ fn harbor_shell(d: Desk, mut v: ui.View<Msg>) {
     v.col("harbor", ui.Box { style: root, h: .Fill, gap: 6.0 }) { mut v =>
         v.row("bar", ui.Box { align: .Center, gap: 8.0 }) { mut v =>
             label(mut v, "logo", "Henna", crimson(), 21.0)
-            if !compact { label(mut v, "project", "Projects   /   2 groups", muted(), 13.0) }
+            if compact && slot < 6 {
+                report_button(mut v, "projects", if d.rail_open { "Back" } else { "Projects" }, .Harbor(.Tab(.Projects)), d.rail_open)
+            } else if slot < 6 {
+                let project = harbor_device(d.owners[slot]).project
+                label(mut v, "project", if project == "" { "All devices" } else { project }, muted(), 13.0)
+            }
             v.space()
             report_button(mut v, "reset", "Reset demo", .Harbor(.Reset), false)
             report_button(mut v, "find", if d.finding { "Dismiss" } else { "Find devices" }, .Harbor(.Find), d.finding)
@@ -109,8 +123,11 @@ fn harbor_shell(d: Desk, mut v: ui.View<Msg>) {
                 }
             }
             v.col("desk", ui.Box { gap: 6.0, h: .Fill, w: .Fixed(w) }) { mut v =>
-                fleet_tabs(mut v, d, compact)
-                if d.finding || slot == 6 {
+                let many = d.fleet.groups[0].count + d.fleet.groups[1].count > 4
+                fleet_tabs(mut v, d, compact || (many && w < 960.0))
+                if compact && d.rail_open {
+                    v.scroll("projects", ui.Box { h: .Fill, gap: 4.0 }) { mut v => harbor_list(mut v, d, false) }
+                } else if d.finding || slot == 6 {
                     if d.finding { v.field("query", "Name, address, site or project", log_term(d.query), ui.FieldSpec {}, find_input) }
                     v.scroll("results", ui.Box { h: .Fill, gap: 4.0 }) { mut v => harbor_list(mut v, d, d.finding) }
                 } else {
@@ -129,7 +146,7 @@ fn harbor_shell(d: Desk, mut v: ui.View<Msg>) {
             }
         }
         v.row("status", ui.Box { gap: 8.0 }) { mut v =>
-            label(mut v, "mode", if d.full { "Close a tab to open another device" } else { "Simulated   /   5,120 devices" }, if d.full { crimson() } else { mint() }, 12.0)
+            label(mut v, "mode", if d.full { "Simulated   /   Close a tab to open another" } else { "Simulated   /   5,120 devices" }, if d.full { crimson() } else { mint() }, 12.0)
             v.space()
             label(mut v, "open", "${d.fleet.groups[0].count + d.fleet.groups[1].count} open   /   2 projects", muted(), 12.0)
         }
