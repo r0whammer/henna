@@ -13,6 +13,8 @@ namespace henna
 }
 struct Desk {
     profiles: Profiles = default_profiles(),
+    recent: Vec<u64> = Vec.new<u64>(), rail_page: [u64; 3] = [0,0,0],
+    rail_open: bool = false, find_origin: RailAction = .Compact,
     owners: [u64; 6] = [0,1,2,3,4,5], skip: u64 = 0, full: bool = false,
     matches: Vec<u64> = Vec.new<u64>(),
     harbor: bool = false, fleet: Book = Book {}, finding: bool = false, query: LogText = LogText {},

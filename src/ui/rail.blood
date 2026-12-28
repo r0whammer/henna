@@ -1,0 +1,53 @@
+namespace henna
+
+fn profile_save(mut v: ui.View<Msg>, d: Desk, id: u64, key: str) {
+    let g = d.profiles.settings.target
+    let saved = project_saved(d.profiles, g, id)
+    let verb = if saved { "Saved" } else { "Save" }
+    report_button(mut v, key, "$verb · ${project_name(d.profiles, g)}", .Harbor(.Rail(.Save(id))), saved)
+}
+
+fn rail_paging(mut v: ui.View<Msg>, group: u64, first: u64, count: u64) {
+    if first >= 8 { report_button(mut v, "prev-$group", "Previous", .Harbor(.Rail(.Page { group, offset: first - 8 })), false) }
+    if first + 8 < count { report_button(mut v, "next-$group", "Next", .Harbor(.Rail(.Page { group, offset: first + 8 })), false) }
+}
+
+fn project_rail(mut v: ui.View<Msg>, d: Desk) {
+    let slot = focused(d.fleet)
+    report_button(mut v, "all", "All devices", .Harbor(.Rail(.All)), false)
+    if slot < 6 { report_button(mut v, "locate", "Locate", .Harbor(.Rail(.Locate)), false) }
+    for g in 0..2u64 {
+        let ids = Vec.new<u64>()
+        for r in d.profiles.rows {
+            if in_project(r, g) && harbor_slot(r.key) is .Some(id) { ids.push(id) }
+        }
+        let folded = if g == 0 { d.profiles.settings.fold_pier } else { d.profiles.settings.fold_site }
+        report_button(mut v, "select-$g", "${project_name(d.profiles, g)} · ${ids.len()}", .Harbor(.Rail(.Select(g))), d.profiles.settings.target == g)
+        report_button(mut v, "fold-$g", if folded { "Expand" } else { "Collapse" }, .Harbor(.Rail(.Fold(g))), false)
+        if folded { continue }
+        if ids.is_empty() { label(mut v, "empty-$g", "No saved devices", muted(), 12.0) }
+        let first = d.rail_page[g]
+        for i in first..ids.len() {
+            if i >= first + 8 { break }
+            let id = ids[i]
+            let row = harbor_device(id)
+            let active = slot < 6 && d.owners[slot] == id
+            let style = interactive(mut v, active)
+            v.col_ix(g * 5120 + id, ui.Box { style: style, gap: 2.0 }) { mut v =>
+                v.on_click(.Harbor(.Tab(.Open(id))))
+                label(mut v, "name", profile_name(d.profiles, id), if active { cyan() } else { snow() }, 14.0)
+                label(mut v, "address", row.address, muted(), 11.0)
+                label(mut v, "status", availability_text(row.status), if row.status == .Offline { crimson() } else { muted() }, 12.0)
+            }
+            report_button(mut v, "remove-$g-$id", "Remove", .Harbor(.Rail(.Remove { project: g, id })), false)
+        }
+        rail_paging(mut v, g, first, ids.len())
+    }
+    label(mut v, "history", "Recent", muted(), 13.0)
+    for i in d.rail_page[2]..d.recent.len() {
+        if i >= d.rail_page[2] + 8 { break }
+        let id = d.recent[i]
+        report_button(mut v, "recent-$id", "${profile_name(d.profiles, id)} · $id", .Harbor(.Tab(.Open(id))), slot < 6 && d.owners[slot] == id)
+    }
+    rail_paging(mut v, 2, d.rail_page[2], d.recent.len())
+}
