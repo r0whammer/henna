@@ -1,0 +1,77 @@
+namespace henna
+
+test "empty compact fleet offers projects directly and focuses Find" {
+    let d = harbor_start()
+    let w = ui.Scene.open<Msg>(512, 480.0, 640.0)
+    let sh = ui.FakeShell {}
+    let root = ui.key("harbor")
+    let desk = root.child("workspace").child("desk")
+    activate(mut d, mut w, desk.child("tabs").child("close"))
+    let _ = w.step_with(d, mut sh, ui.OutlineText {}, draw_desk)
+    assert focused(d.fleet) == 6 && w.focused() == root.child("bar").child("find")
+    assert w.rect_of(root.child("bar").child("projects")) is .None
+    activate(mut d, mut w, desk.child("results").index(1))
+    assert focused(d.fleet) == 1 && !d.rail_open
+}
+
+test "project drawer takes keyboard focus and the offline banner fits at minimum width" {
+    let d = harbor_start()
+    let w = ui.Scene.open<Msg>(512, 480.0, 640.0)
+    let sh = ui.FakeShell {}
+    let root = ui.key("harbor")
+    let desk = root.child("workspace").child("desk")
+    activate(mut d, mut w, root.child("bar").child("projects"))
+    let _ = w.step_with(d, mut sh, ui.OutlineText {}, draw_desk)
+    assert w.focused() == desk.child("projects").index(0)
+    w.input_with(mut d, .Key { key: .Enter }, draw_desk, on_desk)
+    let _ = w.step_with(d, mut sh, ui.OutlineText {}, draw_desk)
+    assert w.focused() == desk.child("tabs").child("tab-0")
+    if w.rect_of(desk.child("identity").child("last-report")) is .Some(r) { assert r.x + r.w <= 480.0 }
+    else { assert false }
+    assert shell_tab_name(0, 0, true, true) == "*1"
+    assert shell_tab_name(5, 1, false, false) == "Door 2"
+}
+
+test "shell keeps tab actions and report identity visible with both groups full" {
+    let d = harbor_start()
+    for id in [5119u64, 5118, 5117, 5116, 5115] { investigate(mut d, .Harbor(.Tab(.Open(id)))) }
+    investigate(mut d, .Harbor(.Tab(.Move)))
+    let root = ui.key("harbor")
+    let desk = root.child("workspace").child("desk")
+    for width in [480.0f32, 1000.0, 1280.0] {
+        let w = ui.Scene.open<Msg>(512, width, 640.0)
+        let sh = ui.FakeShell {}
+        let _ = w.step_with(d, mut sh, ui.OutlineText {}, draw_desk)
+        for key in [root.child("bar").child("studio"), desk.child("tabs").child("close"), desk.child("identity").child("status"), desk.child("identity").child("last-report")] {
+            if w.rect_of(key) is .Some(r) { assert r.x >= 0.0 && r.x + r.w <= width && r.w > 0.0 }
+            else { assert false }
+        }
+    }
+}
+
+test "compact Projects opens a fresh device and preserves the other group and logs" {
+    let d = harbor_start()
+    let w = ui.Scene.open<Msg>(512, 480.0, 640.0)
+    let root = ui.key("harbor")
+    let bar = root.child("bar")
+    let desk = root.child("workspace").child("desk")
+    let tabs = desk.child("tabs")
+    activate(mut d, mut w, desk.child("tools").child("logs"))
+    activate(mut d, mut w, desk.child("logs-0").child("filters").child("warnings"))
+    let before = d.cases[0]
+    activate(mut d, mut w, bar.child("projects"))
+    activate(mut d, mut w, desk.child("projects").index(5))
+    assert focused(d.fleet) == 5 && !d.cases[5].services
+    activate(mut d, mut w, tabs.child("move"))
+    activate(mut d, mut w, tabs.child("tab-0"))
+    assert d.cases[0] == before && focused(d.fleet) == 0
+    activate(mut d, mut w, tabs.child("add"))
+    assert d.finding
+    activate(mut d, mut w, bar.child("find"))
+    assert !d.finding && d.cases[0] == before
+    w.input_with(mut d, .Resize { width: 1280.0, height: 800.0 }, draw_desk, on_desk)
+    activate(mut d, mut w, root.child("workspace").child("rail").index(1))
+    assert focused(d.fleet) == 1
+    activate(mut d, mut w, bar.child("reset"))
+    assert d.fleet == harbor_start().fleet && d.cases == harbor_start().cases
+}

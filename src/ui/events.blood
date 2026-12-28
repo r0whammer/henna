@@ -31,7 +31,11 @@ fn on_desk(mut d: Desk, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> 
                     cmds.focus(group.index(c.origin).child("message"))
                 }
             }
-            if msg is .Harbor(.Tab(_)) { cmds.focus(desk.child("tabs").child("tab-$slot")) }
+            if msg == .Harbor(.Tab(.Projects)) && d.rail_open {
+                cmds.focus(desk.child("projects").index(0))
+            } else if msg is .Harbor(.Tab(_)) || msg == .Harbor(.Reset) {
+                cmds.focus(desk.child("tabs").child("tab-$slot"))
+            }
             if msg is .Harbor(.Split(.Hide(_))) {
                 let c = d.cases[slot]
                 let l = if c.review.active { c.triple } else { c.pair }

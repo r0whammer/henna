@@ -82,6 +82,17 @@ speedup claim. Both runs retain the complete Studio domain. The finder
 caches the current page between input changes to avoid repeating a full
 inventory scan during redraw.
 
+### Device shell (#45)
+
+`tests/device_shell_test.blood` checks the compact Projects drawer,
+keyboard entry and focus return, a fresh device without switch metadata,
+moving to group B, returning to a filtered log, picker dismissal, wide
+rail activation and reset. At 480, 1000 and 1280 points the scene checks
+horizontal bounds for the last tab action, Studio switch and report status
+with six open tabs. These checks use OutlineText, not a screen reader or
+a guarantee about every system font. The active tab has a textual `*` in
+addition to its border. Last report is not the selected history minute.
+
 ### Studio LAN and offline data
 
 | Tier | Guarantee | Evidence and boundary |
