@@ -82,6 +82,19 @@ speedup claim. Both runs retain the complete Studio domain. The finder
 caches the current page between input changes to avoid repeating a full
 inventory scan during redraw.
 
+### Studio dock focus (#7)
+
+In `tests/dock_test.blood`, swap the panes with Tab and Enter, choose
+Rows and close Traffic. After the next frame the Capture selector must
+have keyboard focus, not just the layout's internal focus flag. This
+failed at `cac99f7` with the added assertion. Selectors remain mounted
+when a pane closes; the same path can recover an empty dock. The scene
+continues through switching devices and resizing to 480 × 640.
+
+Tested with Blood 0.0.23 on Windows x64 at a configured 96 DPI. This
+native fake-shell case does not establish physical keyboard delivery,
+Windows scaling or high-DPI behavior. Keep those hardware checks open.
+
 ### Studio LAN and offline data
 
 | Tier | Guarantee | Evidence and boundary |

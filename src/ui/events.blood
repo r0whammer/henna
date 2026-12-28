@@ -42,6 +42,12 @@ fn on_desk(mut d: Desk, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> 
     }
     if msg is .Dock(id, action) {
         dock_action(mut d, id, action)
+        if action is .Arrange(.Close(i)) {
+            if id < 6 && focused(d.book) == id && !d.current.replay.active && d.docks[id].enabled && i < 2 {
+                // The closed pane disappears. Both tool selectors survive, even when neither pane is open.
+                cmds.focus(ui.key("root").child("main").child("tools").index(d.docks[id].layout.focus))
+            }
+        }
         return move cmds
     }
     if msg is .Work(a) { work(mut d, a); return move cmds }
