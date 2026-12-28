@@ -48,6 +48,82 @@ priv fn capture_fixture(ng: bool) -> Vec<u8> {
     std.bytes.Bytes.into_vec(move b)
 }
 
+test "offline import publishes only whole validated files and excludes padding" {
+    for ng in [false, true] {
+        let bytes = capture_fixture(ng)
+        for end in 0..(bytes.len() + 1) {
+            let input = bytes[..end]
+            let file = import_capture(bytes.slice(0, end))
+            assert file.status == check_capture(input)
+            match file.status {
+                .Complete(n) => {
+                    assert file.records.len() == n
+                    for i in 0..n {
+                        let data = packet_bytes(file, i)
+                        assert data.len() == 4 + i && data[0] == 0x12
+                        assert file.records[i].original == 9
+                        if i == 1 { assert data[4] == 0xab }
+                    }
+                    assert packet_bytes(file, n).len() == 0
+                }
+                _ => assert file.records.is_empty() && file.bytes.is_empty()
+            }
+        }
+    }
+}
+
+test "offline import handles little endian headers and rejects late corruption" {
+    for ng in [false, true] {
+        let p = capture_fixture(ng)
+        let fields = if ng { 124u64 } else { 60u64 }
+        for i in 0..(fields / 4) {
+            let a = i * 4
+            if (ng && (a == 76 || a == 112 || a == 116)) || (!ng && a == 40) { continue }
+            if (ng && (a == 12 || a == 36)) || (!ng && a == 4) {
+                p.put_u16_le(a, word(p, a).to_u16())
+                p.put_u16_le(a + 2, word(p, a + 2).to_u16())
+            } else {
+                let value = (word(p, a) * 65536 + word(p, a + 2)).to_u32()
+                p.put_u32_le(a, value)
+            }
+        }
+        let file = import_capture(p.slice(0, p.len()))
+        assert file.status == .Complete(2)
+        assert packet_bytes(file, 1)[4] == 0xab
+        p.put_u32_le(if ng { 104 } else { 52 }, 0xffffffff)
+        let bad = import_capture(move p)
+        assert bad.status == .BadLength && bad.records.is_empty() && bad.bytes.is_empty()
+    }
+}
+
+test "offline import reads only the explicit path and reports errors" {
+    provide { std.sys.MemFs } {
+        std.sys.Fs.write("test.pcap", capture_fixture(false))?
+        assert capture_path(["--frames", "2"]) == .None
+        assert capture_path(["--capture"]) == .Some("")
+        let path = capture_path(["--capture", "test.pcap"]) ?? ""
+        let file = read_capture(path)
+        assert file.status == .Complete(2)
+        assert read_capture("missing").status == .Unreadable
+        assert read_capture("").status == .MissingPath
+        assert capture_summary(file.status) == "2 packets"
+        assert capture_summary(.BadLength) != capture_summary(.Unsupported)
+    }
+}
+
+test "offline scene steps between imported records" {
+    let s = Offline { file: import_capture(capture_fixture(true)) }
+    let w = ui.Scene.open<Msg>(512, 480.0, 640.0)
+    let sh = ui.FakeShell {}
+    let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw_offline)
+    let nav = ui.key("offline").child("nav")
+    w.input_with(mut s, .Activate { id: nav.child("next") }, draw_offline, on_offline)
+    assert s.packet == 1
+    let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw_offline)
+    w.input_with(mut s, .Activate { id: nav.child("previous") }, draw_offline, on_offline)
+    assert s.packet == 0
+}
+
 test "capture checks every PCAP and PCAPNG prefix including clean EOF" {
     let p = capture_fixture(false)
     assert p.len() == 65

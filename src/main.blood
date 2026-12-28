@@ -7,6 +7,13 @@ pub fn main() -> u8 {
         if !sh.is_open() { return 2 }
         defer sh.close()
         let scene = ui.Scene.open<Msg>(512, 1120.0, 760.0)
+        provide { std.sys.Host } {
+            if capture_path(std.os.args()) is .Some(path) {
+                let offline = Offline { file: read_capture(path) }
+                sh.run_with(mut scene, mut offline, 16, draw_offline, on_offline)
+                return 0
+            }
+        }
         let state = harbor_start()
         sh.run_with(mut scene, mut state, 16, draw_desk, on_desk)
         0
