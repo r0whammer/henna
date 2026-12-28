@@ -1,0 +1,30 @@
+namespace henna
+
+// Half-open ranges, in wire order. Kind 3 means uninterpreted bytes, not TLS.
+@derive(Copy, Eq) struct PacketLayer { kind: u64, start: u64, end: u64 }
+
+fn packet_layers(data: [u8]) -> Vec<PacketLayer> ensures { spans => spans.len() <= 4 } {
+    let spans = Vec.new<PacketLayer>()
+    let size = data.len()
+    if size == 0 { return move spans }
+    let at = if size < 14 { size } else { 14u64 }
+    spans.push(PacketLayer { kind: 0, start: 0, end: at })
+    if size >= 34 && word(data, 12) == 2048 && data[14] / 16 == 4 {
+        let ip = data[14].to_u64() % 16 * 4
+        let total = word(data, 16)
+        if ip >= 20 && ip <= total {
+            at = if size < 14 + ip { size } else { 14 + ip }
+            spans.push(PacketLayer { kind: 1, start: 14, end: at })
+            if data[23] == 6 && word(data, 20) % 16384 == 0 && size - at >= 20 {
+                let tcp = data[at + 12].to_u64() / 16 * 4
+                if tcp >= 20 && tcp <= total - ip {
+                    let end = if size - at < tcp { size } else { at + tcp }
+                    spans.push(PacketLayer { kind: 2, start: at, end: end })
+                    at = end
+                }
+            }
+        }
+    }
+    if at < size { spans.push(PacketLayer { kind: 3, start: at, end: size }) }
+    move spans
+}

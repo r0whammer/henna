@@ -1,0 +1,120 @@
+namespace henna
+
+@derive(Copy, Eq) enum PacketFilter { All, Short, Matching }
+@derive(Copy, Eq) enum InspectAction { Query(LogText), Filter(PacketFilter), Find, Note(LogText), Compare }
+
+struct Offline {
+    file: CaptureFile, packet: u64 = 0, offset: u64 = 0,
+    filter: PacketFilter = .All, query: LogText = LogText {},
+    searched: bool = false, found: bool = false,
+    notes: Map<u64, LogText> = Map.new<u64, LogText>(), reference: Option<u64> = .None
+}
+
+fn current_note(s: Offline) -> str {
+    if selected_byte(s) is .Some(n) {
+        return log_term(s.notes.get(s.file.records[s.packet].start + n) ?? LogText {})
+    }
+    ""
+}
+
+fn differences(a: [u8], b: [u8]) -> u64 {
+    let common = if a.len() < b.len() { a.len() } else { b.len() }
+    let count = (a.len() - common) + (b.len() - common)
+    for i in 0..common { if a[i] != b[i] { count += 1 } }
+    count
+}
+
+fn find_bytes(data: [u8], q: LogText, start: u64) -> Option<u64> {
+    if q.size == 0 || q.size > 32 || q.size > data.len() { return .None }
+    let i = start
+    while i <= data.len() - q.size {
+        let j = 0u64
+        while j < q.size && data[i + j] == q.bytes[j] { j += 1 }
+        if j == q.size { return .Some(i) }
+        i += 1
+    }
+    .None
+}
+
+fn visible_packet(s: Offline, i: u64) -> bool {
+    if i >= s.file.records.len() { return false }
+    let r = s.file.records[i]
+    match s.filter {
+        .All => true
+        .Short => r.size < r.original
+        .Matching => find_bytes(packet_bytes(s.file, i), s.query, 0).is_some()
+    }
+}
+
+fn adjacent_packet(s: Offline, forward: bool) -> Option<u64> {
+    let i = s.packet
+    while if forward { i + 1 < s.file.records.len() } else { i > 0 } {
+        i = if forward { i + 1 } else { i - 1 }
+        if visible_packet(s, i) { return .Some(i) }
+    }
+    .None
+}
+
+priv fn refilter(mut s: Offline) {
+    if visible_packet(s, s.packet) { return }
+    s.offset = 0
+    s.packet = 0
+    while s.packet < s.file.records.len() && !visible_packet(s, s.packet) { s.packet += 1 }
+}
+
+@derive(Copy, Eq) struct BytePage { start: u64, end: u64 }
+
+fn byte_page(n: u64, size: u64) -> BytePage
+    requires n < size
+    ensures { page => page.start <= n && n < page.end && page.end <= size } {
+    let start = n / 64 * 64
+    BytePage { start: start, end: if size - start < 64 { size } else { start + 64 } }
+}
+
+fn selected_byte(s: Offline) -> Option<u64> {
+    if s.offset < packet_bytes(s.file, s.packet).len() { .Some(s.offset) } else { .None }
+}
+
+fn inspect_event(mut s: Offline, msg: Msg) {
+    let size = packet_bytes(s.file, s.packet).len()
+    if msg == .Inspect(.Find) {
+        let data = packet_bytes(s.file, s.packet)
+        let start = if s.found { s.offset + 1 } else { s.offset }
+        let hit = find_bytes(data, s.query, start)
+        if hit == .None && start > 0 { hit = find_bytes(data, s.query, 0) }
+        s.found = hit.is_some()
+        s.searched = true
+        if hit is .Some(n) { s.offset = n }
+        return
+    }
+    let packet = s.packet
+    let offset = s.offset
+    let query = s.query
+    match msg {
+        .Inspect(.Note(t)) => if selected_byte(s) is .Some(n) {
+            let key = s.file.records[s.packet].start + n
+            if t.size == 0 { let _ = s.notes.remove(key) }
+            else { s.notes.insert(key, t) }
+        }
+        .Inspect(.Compare) => if s.packet < s.file.records.len() {
+            s.reference = if s.reference.is_some() { .None } else { .Some(s.packet) }
+        }
+        .Inspect(.Query(q)) => { s.query = q; refilter(mut s) }
+        .Inspect(.Filter(f)) => { s.filter = f; refilter(mut s) }
+        .Packet(i) => if visible_packet(s, i) && i != s.packet {
+            s.packet = i
+            s.offset = 0
+        }
+        .Offset(n) => if n < size { s.offset = n }
+        .Nudge(d) => if size > 0 {
+            let delta = match d { -1 | 1 => 1u64, -8 | 8 => 8u64, -64 | 64 => 64u64, _ => 0u64 }
+            if d < 0 { s.offset = if delta > s.offset { 0 } else { s.offset - delta } }
+            else { s.offset = if s.offset + delta >= size { size - 1 } else { s.offset + delta } }
+        }
+        _ => {}
+    }
+    if packet != s.packet || offset != s.offset || query != s.query {
+        s.found = false
+        s.searched = false
+    }
+}

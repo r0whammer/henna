@@ -81,6 +81,15 @@ PCAPNG 1.0 (one unknown-length section, one Ethernet interface, enhanced
 packets only, no options). Other variants, including optional metadata
 blocks, may be rejected. File contents stay in memory for this session.
 
+Select a header, hex byte or ASCII character to move the same cursor. Use
+arrow keys, Home/End or the 64-byte page buttons. **Other** includes opaque
+data, unrecognized headers and padding inside the captured frame. Truncated
+filters to packets shorter than their original length. **Matches** filters by
+case-sensitive UTF-8 text; **Find next** wraps inside the displayed packet.
+Notes belong to one byte and disappear on exit. Search and notes take up to
+32 UTF-8 bytes. **Compare** pins the current packet: change packets to see
+different bytes shaded and the count including unmatched tails. **Unpin** clears it.
+
 See the [roadmap](ROADMAP.md) and [source layout](ARCHITECTURE.md#source-layout).
 
 ## Build on Windows x64
