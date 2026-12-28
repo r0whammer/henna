@@ -1,0 +1,66 @@
+namespace henna
+
+// Stable project IDs 0 and 1 are independent of their editable labels.
+@derive(Eq, std.Json) struct ProfileSettings {
+    target: u64 = 0, pier: str = "Pier outage", site: str = "Site checks",
+    fold_pier: bool = false, fold_site: bool = false
+}
+@derive(Eq, std.Json) struct ProfileRow {
+    key: DeviceKey, name: str = "", tags: Vec<str> = Vec.new<str>(),
+    pier: bool = false, site: bool = false
+}
+@derive(Eq) struct Profiles {
+    settings: ProfileSettings = ProfileSettings {}, rows: Vec<ProfileRow> = Vec.new<ProfileRow>()
+}
+
+fn default_profiles() -> Profiles {
+    let p = Profiles {}
+    for i in 0..6u64 { p.rows.push(ProfileRow { key: harbor_key(i), pier: i < 3, site: i >= 3 }) }
+    p
+}
+
+fn profile_label(s: str) -> bool {
+    if s.len() > 96 || s.trim() == "" { return false }
+    for i in 0..s.len() { if s.byte(i) < 32 { return false } }
+    true
+}
+
+fn profile_row(p: Profiles, key: DeviceKey) -> ProfileRow {
+    for r in p.rows { if r.key == key { return r.clone() } }
+    ProfileRow { key }
+}
+
+fn put_profile(mut p: Profiles, r: ProfileRow) -> bool {
+    if harbor_slot(r.key).is_none() || (r.name != "" && !profile_label(r.name)) || r.tags.len() > 16 { return false }
+    for tag in r.tags { if !profile_label(tag) { return false } }
+    for i in 0..p.rows.len() {
+        if p.rows[i].key == r.key { p.rows[i] = r.clone(); return true }
+    }
+    p.rows.push(r.clone())
+    true
+}
+
+fn encode_profiles(p: Profiles) -> str {
+    let out = std.json.encode(p.settings)
+    out.push("\n")
+    for r in p.rows { out.push(std.json.encode(r)); out.push("\n") }
+    out
+}
+
+fn decode_profiles(text: str) -> Profiles ensures { p => p.settings.target < 2 && p.rows.len() <= 5120 } {
+    let p = Profiles {}
+    let found = false
+    for line in text.lines() {
+        if line.len() > 16384 { continue }
+        if (try std.json.decode<ProfileRow>(line)) is .Ok(r) {
+            // The derived decoder fills omitted fields. Only accept complete writer records.
+            if std.json.encode(r) == line && put_profile(mut p, r) { found = true }
+        } else if (try std.json.decode<ProfileSettings>(line)) is .Ok(s) {
+            if std.json.encode(s) == line && s.target < 2 && profile_label(s.pier) && profile_label(s.site) {
+                p.settings = s.clone()
+                found = true
+            }
+        }
+    }
+    if found { p } else { default_profiles() }
+}

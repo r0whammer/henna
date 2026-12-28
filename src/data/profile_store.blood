@@ -1,0 +1,21 @@
+namespace henna
+
+fn load_profiles(path: str) -> Profiles needs { std.sys.Fs } fails { std.sys.IoError } {
+    if !std.sys.Fs.exists(path)? { return default_profiles() }
+    let bytes = std.sys.Fs.read(path)?
+    let text = ""
+    let start = 0u64
+    for i in 0..bytes.len() {
+        if bytes[i] == 10 {
+            text.push(std.text.from_utf8_slice(bytes[start..i]) ?? "")
+            text.push("\n")
+            start = i + 1
+        }
+    }
+    text.push(std.text.from_utf8_slice(bytes[start..]) ?? "")
+    decode_profiles(text)
+}
+
+fn save_profiles(path: str, p: Profiles) needs { std.sys.Fs } fails { std.sys.IoError } {
+    std.sys.Fs.write_atomic(path, std.bytes.of_str(encode_profiles(p)))?
+}

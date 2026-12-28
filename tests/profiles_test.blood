@@ -1,0 +1,60 @@
+namespace henna
+
+test "profiles generated stable names tags projects and settings" {
+    verify.property(seed: 16, trials: 128) { mut t =>
+        let p = default_profiles()
+        p.settings.target = t.pick(2)
+        p.settings.pier = "New \"group\""
+        p.settings.fold_site = t.bool()
+        for id in [4u64,5,5119] {
+            let row = profile_row(p, harbor_key(id))
+            row.name = "Door camera"
+            row.tags.push("café ${t.pick(16)}")
+            row.pier = t.bool()
+            assert put_profile(mut p, row)
+        }
+        decode_profiles(encode_profiles(p)) == p
+    }
+}
+
+test "profiles isolate malformed records and do not save tab operations" {
+    let d = harbor_start()
+    let before = d.profiles.clone()
+    investigate(mut d, .Harbor(.Tab(.Open(99))))
+    investigate(mut d, .Harbor(.Tab(.Close)))
+    assert d.profiles == before
+    let text = encode_profiles(before)
+    let broken = text.replace("\n", "\n{broken\n")
+    assert decode_profiles(broken) == before
+    assert decode_profiles("${text}{}\n{\"key\":{\"source\":1,\"device\":0}}\n") == before
+    let bad = profile_row(before, harbor_key(5))
+    bad.name = "\n"
+    assert !put_profile(mut d.profiles, bad)
+    assert d.profiles == before
+    for source in 0..4u64 {
+        for id in 0..3u64 {
+            let row = ProfileRow { key: DeviceKey { source, device: id } }
+            assert put_profile(mut d.profiles, row) == (source == 1 || source == 2)
+        }
+    }
+}
+
+test "profiles native missing and atomic replacement including empty groups" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("henna-profiles")?
+        let result = try { check_profile_disk(dir)? }
+        dir.close()?
+        result?
+    }
+}
+
+fn check_profile_disk(dir: std.r#test.TempDir) needs { std.sys.Fs } fails { std.sys.IoError } {
+        let path = dir.join("profiles.jsonl")?
+        let p = load_profiles(path)?
+        assert p == default_profiles()
+        save_profiles(path, p)?
+        p.rows = Vec.new<ProfileRow>()
+        p.settings.site = "Renamed"
+        save_profiles(path, p)?
+        assert load_profiles(path)? == p
+}
