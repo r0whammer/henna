@@ -69,8 +69,17 @@ at the chosen minute. Watch the video service stop at 14:26 and recover at
 14:28, then Preview stop at 14:29. At 14:32 the missing report leaves both
 services unknown. Choose **Studio LAN** to restore your investigation.
 
-Henna does not scan networks,
-capture traffic, read capture files or manage remote computers.
+### Open a local capture
+
+Run `Henna.exe --capture "C:\Samples\trace.pcap"` instead of starting the
+demo. Use a regular local file small enough to fit in memory with its index.
+Previous and Next show captured and original lengths. A framing error anywhere
+rejects the whole file. No network scanning, live collection or remote control.
+
+Both byte orders are supported for Ethernet PCAP 2.4 (microseconds) and
+PCAPNG 1.0 (one unknown-length section, one Ethernet interface, enhanced
+packets only, no options). Other variants, including optional metadata
+blocks, may be rejected. File contents stay in memory for this session.
 
 See the [roadmap](ROADMAP.md) and [source layout](ARCHITECTURE.md#source-layout).
 

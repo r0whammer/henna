@@ -97,6 +97,24 @@ transformations as tier 2. Require tier 3 specifications for further untrusted p
 buffer and resource lifetimes, concurrency, authorization, enrollment, integrity,
 retention and privacy. Live sources and persistent storage remain unverified.
 
+### Offline import (#17, tier 3)
+
+Only an explicit first argument `--capture` selects the separate offline scene.
+The #14 scanner now accepts either byte order. During import it accumulates
+validated payload spans privately and publishes them with the owned file only
+after clean EOF. Failures retain neither bytes nor spans. `packet_bytes`
+checks the ID and remaining length before borrowing; alignment and trailers
+never enter the view. Empty packets remain distinct records.
+
+Run `blood test -k 'offline' -k 'henna.capture '`. Import repeats every #14
+prefix and checks payload boundaries, plus both little-endian fixtures and
+late maximum lengths. The generated and finite #14 tests exercise the same
+scanner without indexing. MemFs covers path selection and read errors;
+FakeShell steps records. Verify Windows path handling and native UI separately.
+Assume a user-selected regular local file and enough memory for a whole-file
+read and one span per packet. Host paths, OS reads and allocation are trusted;
+special files, concurrent changes, exhaustion and secure erasure are not modeled.
+
 ### Offline capture framing (#14)
 
 [check_capture](src/data/capture.blood) accepts an immutable slice and returns

@@ -1,0 +1,25 @@
+namespace henna
+
+struct Offline { file: CaptureFile, packet: u64 = 0 }
+
+fn draw_offline(s: Offline, mut v: ui.View<Msg>) {
+    let bg = v.style(ui.Style { bg: .Some(midnight()) })
+    v.scroll("offline", ui.Box { style: bg, h: .Fill, pad: ui.Insets.all(16.0), gap: 10.0 }) { mut v =>
+        label(mut v, "title", "Capture   /   Offline", snow(), 23.0)
+        let ok = s.file.status is .Complete(_)
+        label(mut v, "summary", capture_summary(s.file.status), if ok { mint() } else { crimson() }, 16.0)
+        if s.packet >= s.file.records.len() { return }
+        let r = s.file.records[s.packet]
+        v.row("nav", ui.Box { gap: 8.0, align: .Center }) { mut v =>
+            if s.packet > 0 { action(mut v, "previous", "Previous", .Packet(s.packet - 1)) }
+            label(mut v, "number", "Packet ${s.packet + 1}", snow(), 16.0)
+            if s.packet + 1 < s.file.records.len() { action(mut v, "next", "Next", .Packet(s.packet + 1)) }
+        }
+        label(mut v, "size", "${r.size} captured   /   ${r.original} original bytes", cyan(), 15.0)
+    }
+}
+
+fn on_offline(mut s: Offline, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> {
+    if msg is .Packet(i) && i < s.file.records.len() { s.packet = i }
+    move cmds
+}
