@@ -57,7 +57,15 @@ impl verify.Model<StackLayout, SplitAction> for StackModel {
             for j in 0..m.count { if l.order[j] == i { occurrences += 1 } }
             let next = l
             split_action(mut next, .Show(i), m.count)
-            if occurrences != 1 || !next.open[i] || next.focus != i || next.maximized { ok = false }
+            if occurrences != 1 || !next.open[i] || next.focus != i || next.restore_focus.is_some() { ok = false }
+            if l.restore_focus is .Some(prior) { if prior >= m.count || !l.open[prior] { ok = false } }
+            if l.open[i] && l.restore_focus == .None {
+                let restored = l
+                split_action(mut restored, .Max(i), m.count)
+                if restored.restore_focus != .Some(l.focus) || restored.focus != i { ok = false }
+                split_action(mut restored, .Max(i), m.count)
+                if restored != l { ok = false }
+            }
         }
         if !ok { broken.push(verify.FailureId.invariant("stack", .Custom("unreachable tool or invalid placement"))) }
     }
@@ -67,7 +75,7 @@ test "Harbor companion and review layouts close under every split action" {
     for n in [2u64, 3] {
         let spec = verify.spec<StackModel, StackLayout, SplitAction>(StackModel { count: n })
         let graph = spec.explore(.{ name: "stack", deadlock: true })
-        let expected = if n == 2 { 80u64 } else { 3600u64 }
+        let expected = if n == 2 { 100u64 } else { 5400u64 }
         assert graph.states_len() == expected
         assert graph.generated_edges() == expected * (6 + 3 * n)
     }
@@ -87,7 +95,7 @@ test "Harbor native review returns to filters and a separate report per tab" {
     let before = d.cases[0]
     activate(mut d, mut w, logs.index(1).index(6).child("message"))
     assert d.cases[0].review.active && d.cases[0].review.traffic == 29
-    activate(mut d, mut w, desk.child("lower").child("Ports").child("body-0").child("ports-time").child("link"))
+    activate(mut d, mut w, desk.child("review").index(1).child("Ports").child("body-0").child("ports-time").child("link"))
     assert d.cases[0].review.ports == 26
     activate(mut d, mut w, desk.child("split").child("rotate"))
     activate(mut d, mut w, tabs_key.child("move"))
@@ -98,8 +106,9 @@ test "Harbor native review returns to filters and a separate report per tab" {
     assert d.cases[0].review.ports == 26 && d.cases[0].review.traffic == 29
     w.input_with(mut d, .Resize { width: 480.0, height: 640.0 }, draw_desk, on_desk)
     activate(mut d, mut w, desk.child("split").child("Traffic"))
-    activate(mut d, mut w, desk.child("Traffic").child("tools").child("max"))
-    activate(mut d, mut w, desk.child("Traffic").child("tools").child("max"))
+    let max = desk.child("review").index(2).child("Traffic").child("tools").child("max")
+    activate(mut d, mut w, max)
+    activate(mut d, mut w, max)
     activate(mut d, mut w, desk.child("split").child("exit"))
     let sh = ui.FakeShell {}
     let _ = w.step_with(d, mut sh, ui.OutlineText {}, draw_desk)

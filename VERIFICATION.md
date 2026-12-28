@@ -62,16 +62,22 @@ of two or three panes, nonempty visible subsets, visible focus, maximize
 and restore, and shares from 30 to 70 percent in steps of ten. The pair
 has one adjustable share. The triple has two. Every reachable layout
 must keep each tool exactly once and allow each tool to reopen with focus.
-The required closed graphs have 80 states and 960 edges for the pair,
-3,600 states and 54,000 edges for the triple. The model excludes pixel
+Maximize remembers a visible prior focus. Each open tool must round-trip
+through maximize and restore without changing any layout field. The required
+closed graphs have 100 states and 1,200 edges for the pair, 5,400 states
+and 81,000 edges for the triple. The model excludes pixel
 geometry, scroll, tab switching and report times. Review links have their
 own finite domain. These checks do not prove unbounded UI behavior.
 
 Native scenes exercise activation, keyboard focus after hiding a pane,
 moving tabs, restoring filters and resizing from 1120 × 760 to 480 × 640.
-The separate hardware notes below predate this shell. Live Windows focus
-and scaling at high DPI and exact scroll offsets after replacing a view
-remain unverified. Closing review requests focus on the original message.
+The separate hardware notes below predate this shell. A native wheel test
+at 1120 × 640 checks a positive Ports offset before and after rotating it
+from the lower row to the top and hiding it at 480 × 640. It compares
+pane rectangles for overlap and checks the same target offset on widening.
+Pointer maximize/restore returns focus to the prior pane selector. The UI
+may clamp offsets if content no longer overflows; neither animated pixel
+positions nor live high-DPI focus are covered. Closing review requests focus on the original message.
 The integrated scene checks that focus after a device switch and resize.
 
 The selection model crossed the timing review threshold during integration.

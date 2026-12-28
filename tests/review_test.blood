@@ -123,9 +123,10 @@ test "camera review scene links ports freezes traffic and restores originating f
     let w = ui.Scene.open<Msg>(512, 1120.0, 760.0)
     let base = ui.key("harbor").child("workspace").child("desk")
     let split = base.child("split")
-    let ports = base.child("lower").child("Ports").child("body-0").child("ports-time")
-    let traffic = base.child("Traffic").child("body-0").child("traffic-time")
-    let events = base.child("Event").child("body-0").child("related")
+    let review = base.child("review")
+    let ports = review.index(1).child("Ports").child("body-0").child("ports-time")
+    let traffic = review.index(2).child("Traffic").child("body-0").child("traffic-time")
+    let events = review.index(0).child("Event").child("body-0").child("related")
     activate(mut d, mut w, ports.child("link"))
     let r = d.cases[0].review
     assert r.ports == 26 && r.traffic == 31
@@ -148,7 +149,7 @@ test "camera review scene links ports freezes traffic and restores originating f
     assert !d.cases[1].review.active
     investigate(mut d, .Review(0))
     activate(mut d, mut w, split.child("Traffic"))
-    activate(mut d, mut w, base.child("Traffic").child("body-1").child("traffic-time").child("link"))
+    activate(mut d, mut w, review.index(2).child("Traffic").child("body-1").child("traffic-time").child("link"))
     assert d.cases[1].review.traffic == 22 && d.cases[0].review == r
     activate(mut d, mut w, base.child("tabs").child("tab-0"))
     investigate(mut d, .Ports(.Select(1)))

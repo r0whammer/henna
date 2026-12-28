@@ -7,7 +7,7 @@ namespace henna
 
 @derive(Copy, Eq, Hash) struct StackLayout {
     order: [u64; 3] = [0,1,2], open: [bool; 3] = [true,true,true],
-    focus: u64 = 0, height: u64 = 5, width: u64 = 5, maximized: bool = false
+    focus: u64 = 0, height: u64 = 5, width: u64 = 5, restore_focus: Option<u64> = .None
 }
 
 fn adjust_share(n: u64, grow: bool) -> u64 {
@@ -33,11 +33,17 @@ fn split_action(mut l: StackLayout, a: SplitAction, count: u64) requires count =
             if i >= count { return }
             l.open[i] = true
             l.focus = i
-            l.maximized = false
+            l.restore_focus = .None
         }
         .Max(i) => {
             if i >= count || !l.open[i] { return }
-            l.maximized = !l.maximized || l.focus != i
+            if l.restore_focus is .Some(prior) {
+                if l.focus == i {
+                    l.focus = prior
+                    l.restore_focus = .None
+                    return
+                }
+            } else { l.restore_focus = .Some(l.focus) }
             l.focus = i
         }
         .Hide(i) => {
@@ -45,7 +51,11 @@ fn split_action(mut l: StackLayout, a: SplitAction, count: u64) requires count =
             for j in 0..count {
                 if i != j && l.open[j] {
                     l.open[i] = false
-                    if l.focus == i { l.focus = j; l.maximized = false }
+                    if l.focus == i {
+                        l.focus = j
+                        if l.restore_focus is .Some(prior) { if prior != i { l.focus = prior } }
+                        l.restore_focus = .None
+                    } else if l.restore_focus == .Some(i) { l.restore_focus = .Some(l.focus) }
                     return
                 }
             }
