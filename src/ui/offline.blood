@@ -1,6 +1,7 @@
 namespace henna
 
-struct Offline { file: CaptureFile, packet: u64 = 0 }
+priv fn search_bytes(move text: str) -> Msg { .Inspect(.Query(log_text(text))) }
+priv fn annotate_byte(move text: str) -> Msg { .Inspect(.Note(log_text(text))) }
 
 fn draw_offline(s: Offline, mut v: ui.View<Msg>) {
     let bg = v.style(ui.Style { bg: .Some(midnight()) })
@@ -8,18 +9,94 @@ fn draw_offline(s: Offline, mut v: ui.View<Msg>) {
         label(mut v, "title", "Capture   /   Offline", snow(), 23.0)
         let ok = s.file.status is .Complete(_)
         label(mut v, "summary", capture_summary(s.file.status), if ok { mint() } else { crimson() }, 16.0)
-        if s.packet >= s.file.records.len() { return }
+        if s.file.records.is_empty() { return }
+        v.field("query", "Find text in packet bytes", log_term(s.query), ui.FieldSpec {}, search_bytes)
+        v.row("filter", ui.Box { gap: 6.0 }) { mut v =>
+            for f in [PacketFilter.All, PacketFilter.Short, PacketFilter.Matching] {
+                let title = match f { .All => "All", .Short => "Truncated", .Matching => "Matches" }
+                action(mut v, title, if f == s.filter { "• $title" } else { title }, .Inspect(.Filter(f)))
+            }
+            action(mut v, "find", "Find next", .Inspect(.Find))
+        }
+        if s.packet >= s.file.records.len() {
+            label(mut v, "empty", "No matching packets", muted(), 15.0)
+            return
+        }
         let r = s.file.records[s.packet]
         v.row("nav", ui.Box { gap: 8.0, align: .Center }) { mut v =>
-            if s.packet > 0 { action(mut v, "previous", "Previous", .Packet(s.packet - 1)) }
+            if adjacent_packet(s, false) is .Some(i) { action(mut v, "previous", "Previous", .Packet(i)) }
             label(mut v, "number", "Packet ${s.packet + 1}", snow(), 16.0)
-            if s.packet + 1 < s.file.records.len() { action(mut v, "next", "Next", .Packet(s.packet + 1)) }
+            if adjacent_packet(s, true) is .Some(i) { action(mut v, "next", "Next", .Packet(i)) }
+            action(mut v, "pin", if s.reference.is_some() { "Unpin" } else { "Compare" }, .Inspect(.Compare))
         }
         label(mut v, "size", "${r.size} captured   /   ${r.original} original bytes", cyan(), 15.0)
+        let data = packet_bytes(s.file, s.packet)
+        if s.reference is .Some(id) {
+            let count = differences(data, packet_bytes(s.file, id))
+            label(mut v, "diff", "vs #${id + 1}   /   $count differing or missing bytes", violet(), 14.0)
+        }
+        if s.searched && !s.found { label(mut v, "miss", "No text match in this packet", muted(), 14.0) }
+        if selected_byte(s) is .Some(n) {
+            offline_grid(s, mut v, data, n)
+            v.field("note-${r.start + n}", "Note on byte $n (session only)", current_note(s), ui.FieldSpec {}, annotate_byte)
+        } else { label(mut v, "empty", "No captured bytes", muted(), 15.0) }
+    }
+}
+
+priv fn offline_grid(s: Offline, mut v: ui.View<Msg>, data: [u8], n: u64) requires n < data.len() {
+    let page = byte_page(n, data.len())
+    let spans = packet_layers(data)
+    v.key(.Left, ui.Mods {}, .Nudge(-1))
+    v.key(.Right, ui.Mods {}, .Nudge(1))
+    v.key(.Up, ui.Mods {}, .Nudge(-8))
+    v.key(.Down, ui.Mods {}, .Nudge(8))
+    v.key(.Home, ui.Mods {}, .Offset(0))
+    v.key(.End, ui.Mods {}, .Offset(data.len() - 1))
+    v.row("layers", ui.Box { gap: 4.0 }) { mut v =>
+        for span in spans {
+            let active = span.start <= n && n < span.end
+            let style = interactive(mut v, active)
+            v.col_ix(span.kind, ui.Box { style: style }) { mut v =>
+                v.on_click(.Offset(span.start))
+                let title = if span.kind == 3 { "Other" } else { layer_title(span.kind) }
+                label(mut v, "name", title, layer_color(span.kind), 14.0)
+                label(mut v, "range", "${span.start}–${span.end - 1}", if active { snow() } else { muted() }, 12.0)
+            }
+        }
+    }
+    v.row("page", ui.Box { gap: 8.0, align: .Center }) { mut v =>
+        if page.start > 0 { action(mut v, "earlier", "-64", .Nudge(-64)) }
+        label(mut v, "cursor", "Byte $n   /   0x${hex(data[n].to_u64())}", snow(), 15.0)
+        if page.end < data.len() { action(mut v, "later", "+64", .Nudge(64)) }
+    }
+    let selected = v.style(ui.Style { bg: .Some(crimson()), radius: 4.0 })
+    let normal = v.style(ui.Style { hover_bg: .Some(slate()), radius: 4.0 })
+    let changed = v.style(ui.Style { bg: .Some(slate()), radius: 4.0 })
+    let other = packet_bytes(s.file, s.reference ?? s.packet)
+    v.col("grid", ui.Box { gap: 3.0 }) { mut v =>
+        for row in (page.start / 8)..((page.end + 7) / 8) {
+            v.row_ix(row, ui.Box { align: .Center, gap: 2.0 }) { mut v =>
+                label(mut v, "at", "${row * 8}", muted(), 12.0)
+                for j in 0..16u64 {
+                    let pos = row * 8 + j % 8
+                    if pos >= page.end { continue }
+                    let b = data[pos].to_u64()
+                    let diff = pos >= other.len() || other[pos] != data[pos]
+                    let style = if pos == n { selected } else if diff { changed } else { normal }
+                    let color = snow()
+                    for span in spans { if span.start <= pos && pos < span.end { color = layer_color(span.kind) } }
+                    let width = if j < 8 { ui.Sizing.Fill } else { ui.Sizing.Fixed(14.0) }
+                    v.col_ix(j, ui.Box { w: width, align: .Center, pad: ui.Insets.xy(0.0, 3.0), style: style }) { mut v =>
+                        v.on_click(.Offset(pos))
+                        label(mut v, "value", if j < 8 { hex(b) } else { printable(b) }, if pos == n { snow() } else { color }, 13.0)
+                    }
+                }
+            }
+        }
     }
 }
 
 fn on_offline(mut s: Offline, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> {
-    if msg is .Packet(i) && i < s.file.records.len() { s.packet = i }
+    inspect_event(mut s, msg)
     move cmds
 }

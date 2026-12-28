@@ -97,6 +97,35 @@ transformations as tier 2. Require tier 3 specifications for further untrusted p
 buffer and resource lifetimes, concurrency, authorization, enrollment, integrity,
 retention and privacy. Live sources and persistent storage remain unverified.
 
+### Imported byte selection (#18, tier 3)
+
+The file never changes. Original record index, not filtered rank, identifies
+a packet. No result uses the one-past ID; no selected byte exists in that
+state or in an empty record. Changing packets resets the cursor; a surviving
+selection keeps its offset. Notes key on absolute file position, disjoint by
+#17 framing. Search compares literal bytes within a single record. Comparison
+counts unequal positions and either unmatched tail. The UI emits at most 64
+positions per representation and uses the same offset for both.
+
+Ethernet, IPv4 and unfragmented TCP spans require enough bytes before each
+read. The Ethernet prefix may be short. IP and TCP require their base headers,
+respect declared header and IP lengths, and clip options at the capture end.
+Remaining bytes are opaque. This is structural labeling, not validation of
+protocol semantics, checksums, reassembly or application contents.
+
+Run `blood test -k inspection -k offline`. tests/offline_test.blood visits
+every offset of lengths 1, 3 and 97 plus an empty record, invalid indices,
+all prefixes of a 90-byte options fixture, malformed IHL and fragmentation.
+Seed 18 samples 256 page positions and header layouts at sizes 1–2048.
+Generating every payload byte exhausted the VM byte budget; the property
+instead varies only partition inputs, biasing toward IPv4/TCP, with unchanged
+trial and length bounds. Arbitrary opaque payloads are not sampled by it.
+Named tests check overlapping search, filters, annotations, unequal lengths
+and source preservation. FakeShell activates both grids, layers and paging
+at 480 × 640. Not exhaustive over interaction sequences. Native event delivery,
+text editing, rendering and performance of scanning large files require host
+checks; the compiler, runtime, map and #17 framing remain trusted.
+
 ### Offline import (#17, tier 3)
 
 Only an explicit first argument `--capture` selects the separate offline scene.

@@ -1,0 +1,186 @@
+namespace henna
+
+priv fn inspection_file() -> CaptureFile {
+    let b = std.bytes.Bytes.new()
+    b.push_u32_be(0xa1b2c3d4)
+    b.push_u32_be(0x00020004)
+    b.push_u32_be(0)
+    b.push_u32_be(0)
+    b.push_u32_be(1024)
+    b.push_u32_be(1)
+    for size in [0u32, 1u32, 3u32, 97u32] {
+        b.push_u32_be(0)
+        b.push_u32_be(0)
+        b.push_u32_be(size)
+        b.push_u32_be(if size == 1 { 10 } else { size })
+        for i in 0..size.to_u64() { b.push_byte(if i % 2 == 0 { 65 } else { 66 }) }
+    }
+    import_capture(std.bytes.Bytes.into_vec(move b))
+}
+
+test "inspection generated pages contain only real bytes and cover the cursor" {
+    verify.property(seed: 18, trials: 256) { mut t =>
+        let size = t.pick(2048) + 1
+        let n = t.pick(size)
+        let page = byte_page(n, size)
+        let data = Vec.filled<u8>(size, 0)
+        // Only these fields influence the partition. Bias toward IPv4/TCP.
+        for i in [12u64, 13u64, 14u64, 16u64, 17u64, 20u64, 21u64, 23u64] {
+            if i < size { data[i] = t.draw<u8>() }
+        }
+        if size >= 34 && t.pick(2) == 0 {
+            data[12] = 8
+            data[13] = 0
+            data[14] = (64 + t.pick(16)).to_u8()
+            data[20] = 0
+            data[21] = 0
+            data[23] = 6
+            let tcp = 26 + (data[14].to_u64() % 16) * 4
+            if tcp < size { data[tcp] = t.draw<u8>() }
+        }
+        let layers = packet_layers(data)
+        let at = 0u64
+        let valid = true
+        for layer in layers {
+            if layer.start != at || layer.end <= at || layer.end > size { valid = false }
+            at = layer.end
+        }
+        valid && at == size && page.start <= n && page.end > n && page.end <= size &&
+            page.end - page.start <= 64 && page.start % 64 == 0
+    }
+}
+
+test "offline native scene links layer hex ASCII and second page" {
+    let s = Offline { file: inspection_file(), packet: 3 }
+    let w = ui.Scene.open<Msg>(512, 480.0, 640.0)
+    let sh = ui.FakeShell {}
+    let root = ui.key("offline")
+    let row = root.child("grid").index(0)
+    let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw_offline)
+    w.input_with(mut s, .Activate { id: row.index(3) }, draw_offline, on_offline)
+    assert s.offset == 3
+    let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw_offline)
+    w.input_with(mut s, .Activate { id: row.index(12) }, draw_offline, on_offline)
+    assert s.offset == 4
+    let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw_offline)
+    w.input_with(mut s, .Activate { id: root.child("layers").index(3) }, draw_offline, on_offline)
+    assert s.offset == 14
+    let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw_offline)
+    w.input_with(mut s, .Activate { id: root.child("page").child("later") }, draw_offline, on_offline)
+    assert s.offset == 78
+    let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw_offline)
+    assert w.rect_of(root.child("grid").index(12).index(1)) == .None
+}
+
+test "inspection keeps notes and comparison separate from immutable bytes" {
+    let s = Offline { file: inspection_file() }
+    let original = inspection_file()
+    inspect_event(mut s, .Inspect(.Note(log_text("invalid"))))
+    assert s.notes.len() == 0
+    inspect_event(mut s, .Packet(2))
+    inspect_event(mut s, .Offset(2))
+    inspect_event(mut s, .Inspect(.Note(log_text("check"))))
+    inspect_event(mut s, .Inspect(.Compare))
+    inspect_event(mut s, .Packet(3))
+    inspect_event(mut s, .Offset(2))
+    assert current_note(s) == ""
+    assert differences(packet_bytes(s.file, 3), packet_bytes(s.file, 2)) == 94
+    assert differences([65u8, 66u8], [66u8, 66u8, 1u8]) == 2
+    assert s.reference == .Some(2)
+    inspect_event(mut s, .Packet(2))
+    inspect_event(mut s, .Offset(2))
+    assert current_note(s) == "check"
+    inspect_event(mut s, .Inspect(.Note(log_text("updated"))))
+    assert current_note(s) == "updated" && s.notes.len() == 1
+    inspect_event(mut s, .Inspect(.Note(log_text(""))))
+    inspect_event(mut s, .Inspect(.Compare))
+    assert s.notes.is_empty() && s.reference == .None
+    assert s.file.bytes == original.bytes
+}
+
+test "inspection finds overlapping bytes and filters without renumbering" {
+    let s = Offline { file: inspection_file() }
+    inspect_event(mut s, .Inspect(.Filter(.Short)))
+    assert s.packet == 1 && adjacent_packet(s, true) == .None
+    inspect_event(mut s, .Inspect(.Query(log_text("ABA"))))
+    inspect_event(mut s, .Inspect(.Filter(.Matching)))
+    assert s.packet == 2 && adjacent_packet(s, true) == .Some(3)
+    inspect_event(mut s, .Packet(1))
+    assert s.packet == 2
+    inspect_event(mut s, .Packet(3))
+    assert adjacent_packet(s, false) == .Some(2)
+    inspect_event(mut s, .Inspect(.Find))
+    assert s.offset == 0 && s.found
+    inspect_event(mut s, .Inspect(.Note(log_text("match"))))
+    inspect_event(mut s, .Inspect(.Find))
+    assert s.offset == 2
+    inspect_event(mut s, .Inspect(.Compare))
+    inspect_event(mut s, .Inspect(.Find))
+    assert s.offset == 4 && s.found
+    inspect_event(mut s, .Offset(94))
+    inspect_event(mut s, .Inspect(.Find))
+    assert s.offset == 94 && s.found
+    inspect_event(mut s, .Inspect(.Compare))
+    inspect_event(mut s, .Inspect(.Find))
+    assert s.offset == 0 && s.found
+    inspect_event(mut s, .Inspect(.Query(log_text("XYZ"))))
+    assert s.packet == 4 && selected_byte(s) == .None
+    inspect_event(mut s, .Inspect(.Filter(.All)))
+    assert s.packet == 0
+    inspect_event(mut s, .Packet(2))
+    inspect_event(mut s, .Inspect(.Find))
+    assert !s.found && s.offset == 0
+}
+
+test "inspection partitions every captured prefix without inventing protocol headers" {
+    let data = Vec.filled<u8>(90, 0)
+    data[12] = 8
+    data[14] = 0x46
+    data[17] = 70
+    data[23] = 6
+    data[50] = 0x60
+    for size in 0..91u64 {
+        let layers = packet_layers(data[..size])
+        let next = 0u64
+        for layer in layers {
+            assert layer.start == next && layer.end > next && layer.end <= size
+            for n in next..layer.end {
+                let want = if n < 14 { 0u64 } else if n < 38 && size >= 34 { 1u64 }
+                    else if n >= 38 && n < 62 && size >= 58 { 2u64 } else { 3u64 }
+                assert layer.kind == want
+            }
+            next = layer.end
+        }
+        assert next == size
+    }
+    data[20] = 0x20
+    assert packet_layers(data)[2].kind == 3
+    data[14] = 0x44
+    assert packet_layers(data)[1].kind == 3
+}
+
+test "inspection enumerates empty short and paged selection boundaries" {
+    let s = Offline { file: inspection_file() }
+    assert selected_byte(s) == .None
+    for i in 0..4u64 {
+        inspect_event(mut s, .Packet(i))
+        assert s.offset == 0
+        let size = s.file.records[i].size
+        for n in 0..size {
+            inspect_event(mut s, .Offset(n))
+            assert selected_byte(s) == .Some(n)
+            inspect_event(mut s, .Packet(i))
+            inspect_event(mut s, .Packet(4))
+            inspect_event(mut s, .Offset(size))
+            assert selected_byte(s) == .Some(n) && s.packet == i
+            inspect_event(mut s, .Nudge(-1))
+            assert s.offset == if n == 0 { 0 } else { n - 1 }
+            inspect_event(mut s, .Offset(n))
+            inspect_event(mut s, .Nudge(1))
+            assert s.offset == if n + 1 < size { n + 1 } else { n }
+        }
+    }
+    inspect_event(mut s, .Packet(0))
+    inspect_event(mut s, .Nudge(1))
+    assert selected_byte(s) == .None
+}

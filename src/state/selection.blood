@@ -6,7 +6,7 @@ namespace henna
     Offset(u64), Nudge(i64), Range, Replay(Control), Work(TabAction), ShowTab(u64, Page),
     Dock(u64, DockAction), Sample(u64),
     Ports(PortsAction), Report(u64), Logs(LogsAction), Review(u64), Binding(u64),
-    Seek(ReviewAction), Harbor(HarborAction)
+    Seek(ReviewAction), Harbor(HarborAction), Inspect(InspectAction)
 }
 @derive(Copy, Eq, Hash) struct State {
     lists: [PacketList; 4] = [PacketList {}, PacketList {}, PacketList {}, PacketList {}],
@@ -30,7 +30,7 @@ fn update(mut s: State, msg: Msg) {
         .Review(_) => {}
         .Binding(_) => {}
         .Seek(_) => {}
-        .Harbor(_) => {}
+        .Harbor(_) | .Inspect(_) => {}
         .Work(_) => {}
         .Dock(_, _) => {}
         .ShowTab(_, _) => {}

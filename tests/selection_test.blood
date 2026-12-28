@@ -20,7 +20,7 @@ fn respects_selection(before: State, msg: Msg, after: State) -> bool {
         .Review(_) => false
         .Binding(_) => false
         .Seek(_) => false
-        .Harbor(_) => false
+        .Harbor(_) | .Inspect(_) => false
         .Work(_) => false // Exercised by the workspace model.
         .Dock(_, _) => false
         .ShowTab(_, _) => false
